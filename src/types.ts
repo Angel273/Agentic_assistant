@@ -34,6 +34,7 @@ export type Message = {
   status?: string;
   sources?: string[];
   tokens?: number;
+  inputTokens?: number;
 };
 export type Chat = {
   id: string;

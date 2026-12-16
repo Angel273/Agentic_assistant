@@ -13,6 +13,8 @@ import {
   Folder,
   FolderPlus,
   MessageSquare,
+  TriangleAlert,
+  MessagesSquare,
   SlidersHorizontal,
   Pencil,
   Bot,
@@ -26,6 +28,7 @@ import {
   CodeXml,
   LoaderCircle,
 } from "lucide-react";
+import { Meter } from "./meter";
 import { mountWave } from "../wave.js";
 import { Login, Brand, AgentForm, Settings, values } from "./forms";
 import { Dialog, Review, Rich } from "./content";
@@ -92,6 +95,8 @@ function App() {
   const active = s?.chats?.find((x) => x.id === chat),
     p = s?.projects?.find((x) => x.id === project);
   const selected = s?.agents?.find((x) => x.id === agent) ?? s?.agents?.[0];
+  const general = agent === "general";
+  const agentName = general ? "Chat general" : selected?.name;
   const current = model || selected?.model || s?.model || "";
   const agents =
     s?.agents?.filter((a) => !a.project || a.project === project) ?? [];
@@ -213,7 +218,11 @@ function App() {
         className={c.id === chat ? "selected" : ""}
         onClick={() => start(c.project, c.agent, c)}
       >
-        <MessageSquare />
+        {c.agent === "general" ? (
+          <TriangleAlert className="danger" />
+        ) : (
+          <MessageSquare />
+        )}
         <span>{c.title}</span>
       </button>
     ));
@@ -230,6 +239,13 @@ function App() {
           <button className="primary" onClick={() => start()}>
             <SquarePen />
             Nuevo chat
+          </button>
+          <button
+            className={general ? "selected" : ""}
+            onClick={() => start("", "general")}
+          >
+            <MessagesSquare />
+            Chat general
           </button>
           <button
             onClick={() => {
@@ -367,7 +383,7 @@ function App() {
               ) : (
                 <div className="answer" key={i}>
                   <small>
-                    {selected?.name} · {m.model} · {m.tokens} tokens
+                    {agentName} · {m.model} · {m.tokens} tokens
                   </small>
                   <Rich text={m.text} />
                   {m.sources?.map((f) => (
@@ -393,13 +409,31 @@ function App() {
                 <article>{draft}</article>
                 <div className="answer row">
                   <LoaderCircle className="spin" />
-                  {selected?.name}
+                  {agentName}
                 </div>
               </>
             )}
           </div>
           <div id="bottom">
             {!pane && alert}
+            <div className="contextRow">
+              {general && (
+                <div className="warning" role="status">
+                  <TriangleAlert />
+                  Modo no estricto · Sin fuentes del proyecto
+                </div>
+              )}
+              <Meter
+                key={[chat, current, s.rev].join("/")}
+                chat={chat}
+                project={project}
+                agent={agent}
+                model={current}
+                revision={s.rev}
+                limit={s.models[current]?.input}
+                previous={active?.messages.at(-1)?.inputTokens}
+              />
+            </div>
             <form
               id="composer"
               onSubmit={(e) => {
@@ -428,21 +462,23 @@ function App() {
                 }}
               />
               <div className="row">
-                <button
-                  type="button"
-                  className="box"
-                  aria-label="Añadir conocimiento"
-                  onClick={() => knowledge()}
-                >
-                  <Plus />
-                </button>
+                {!general && (
+                  <button
+                    type="button"
+                    className="box"
+                    aria-label="Añadir conocimiento"
+                    onClick={() => knowledge()}
+                  >
+                    <Plus />
+                  </button>
+                )}
                 <button
                   type="button"
                   id="agent"
                   onClick={() => dialog("Agentes")}
                 >
                   <Sparkles />
-                  <span>{selected?.name}</span>
+                  <span>{agentName}</span>
                   <ChevronDown />
                 </button>
                 <button
@@ -464,8 +500,10 @@ function App() {
               {quick.map(({ name, prompt, icon: Icon }, i) => (
                 <button
                   key={name}
+                  style={general && i === 0 ? { display: "none" } : undefined}
                   onClick={() => {
-                    if (i === 0 && !selected?.create) assign("architect");
+                    if (i === 0 && (general || !selected?.create))
+                      assign("architect");
                     type(prompt);
                     input.current?.focus();
                   }}
@@ -555,6 +593,10 @@ function App() {
           )}
           {pane === "Agentes" && (
             <>
+              <button onClick={() => start("", "general")}>
+                <TriangleAlert className="danger" />
+                Chat general
+              </button>
               {agents.map((a) => (
                 <button
                   key={a.id}

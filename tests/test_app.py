@@ -83,6 +83,14 @@ def test_auth_and_approval(monkeypatch):
         assert z.read("sql/ventas.md").decode() == "Actualización"
         assert z.read("privado.md") == b"secret"
 
+    general = {"agent": "general", "model": "gemini-flash"}
+    post("chat", 400, **general, project=pid, prompt="crear oculto")
+    post("chat", 400, **general, chat=args["chat"], prompt="crear oculto")
+    free = post("chat", **general, prompt="crear oculto")["chats"][0]
+    assert "proposal" not in free["messages"][-1]
+    assert post("context", **general, chat=free["id"])["used"] == 234
+    post("remove", collection="chats", id=free["id"])
+
     async def too_large(key, route, body):
         assert route.endswith(":countTokens")
         return {"totalTokens": 10001}

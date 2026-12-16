@@ -385,29 +385,33 @@ def remove(body: Removal, row: Row):
     return save(row)
 
 
-class Message(BaseModel):
+class Context(BaseModel):
     project: str = ""
     agent: str
     chat: str = ""
     model: str
+
+
+class Message(Context):
     prompt: str = Field(max_length=50000, min_length=1)
 
 
-@app.post("/api/chat")
-async def chat(body: Message, row: Row):
-    token = key(row)
-    s = row["state"]
-    a = get(s["agents"], body.agent)
+def resolve_context(s, body):
+    if body.agent == gemini.GENERAL:
+        require(not body.project, "El chat general no admite proyectos.")
+        a = {"id": gemini.GENERAL, "project": "", "scope": "", "create": False}
+    else:
+        a = get(s["agents"], body.agent)
     p = get(s["projects"], body.project) if body.project else None
     require(a["id"] == ROOT or body.project == a["project"], "Proyecto no autorizado.")
     require(body.model in s["models"], "Selecciona un modelo disponible.")
-    require(body.prompt.strip(), "Escribe una consulta.")
+
     c = (
         get(s["chats"], body.chat)
         if body.chat
         else {
             "id": uid(),
-            "title": body.prompt.strip()[:64],
+            "title": getattr(body, "prompt", "").strip()[:64],
             "agent": body.agent,
             "project": body.project,
             "messages": [],
@@ -431,6 +435,23 @@ async def chat(body: Message, row: Row):
         if a["create"]
         else []
     )
+    return a, p, c, files, team
+
+
+@app.post("/api/context")
+async def measure(body: Context, row: Row):
+    a, p, c, files, team = resolve_context(row["state"], body)
+    require(c["messages"], "El chat aún no tiene mensajes.")
+    payload = gemini.context(a, p["name"] if p else "", files, c["messages"], team)
+    return {"used": await gemini.count_context(key(row), body.model, payload)}
+
+
+@app.post("/api/chat")
+async def chat(body: Message, row: Row):
+    token = key(row)
+    s = row["state"]
+    require(body.prompt.strip(), "Escribe una consulta.")
+    a, p, c, files, team = resolve_context(s, body)
     answer, proposal, inputs, total = await gemini.generate(
         token,
         body.model,
@@ -447,6 +468,7 @@ async def chat(body: Message, row: Row):
         "text": answer,
         "model": body.model,
         "tokens": total,
+        "inputTokens": inputs,
         "date": now(),
         "sources": [f for f in files if f in answer],
     }

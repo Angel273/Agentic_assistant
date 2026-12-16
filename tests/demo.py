@@ -28,14 +28,18 @@ async def fake(key, route, body=None, params=None):
             ]
         }
     if route.endswith(":countTokens"):
-        return {"totalTokens": 123}
+        parts = body["generateContentRequest"]["contents"]
+        return {"totalTokens": 234 if parts[-1]["role"] == "model" else 123}
     assert route.endswith(":generateContent")
     prompt = body["contents"][-1]["parts"][0]["text"]
-    context = json.loads(
-        body["systemInstruction"]["parts"][0]["text"].split(
-            "Contexto autorizado en JSON:\n"
-        )[1]
-    )
+    system = body["systemInstruction"]["parts"][0]["text"]
+    if system == gemini.GENERAL_POLICY:
+        assert (
+            "proposal" not in body["generationConfig"]["responseSchema"]["properties"]
+        )
+        context = {"agente": {"scope": ""}}
+    else:
+        context = json.loads(system.split("Contexto autorizado en JSON:\n")[1])
     reply = {
         "answer": "Consulta sql/ventas.md\n\n```sql\nSELECT 1\n```\n\n```html\n<b>Indicador</b><script>parent.evil=true</script>\n```"
     }

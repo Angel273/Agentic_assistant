@@ -77,7 +77,16 @@ try {
   await frame.getByText("Indicador").waitFor();
   assert.equal(await frame.locator("script").count(), 0);
   await btn("Cerrar");
-  await btn("Nuevo chat");
+  await btn("Chat general");
+  await p.getByText("Modo no estricto", { exact: false }).waitFor();
+  await send("genera una consulta SQL aleatoria");
+  await p.locator(".meter").filter({ hasText: "234 /" }).waitFor();
+  await p.locator(".answer pre").first().waitFor();
+  await p.reload();
+  await btn("genera una consulta SQL aleatoria");
+  await p.locator(".warning").waitFor();
+  await p.locator(".meter").filter({ hasText: "234 /" }).waitFor();
+
   await p.waitForTimeout(300);
   await p.screenshot({ path: "/tmp/lumen.jpg" });
   await p.setViewportSize({ width: 390, height: 844 });

@@ -84,7 +84,11 @@ async def models(key):
     return result
 
 
-async def generate(key, model, limits, agent, project, files, messages, prompt, team):
+GENERAL = "general"
+GENERAL_POLICY = """Eres un asistente de propósito general. Responde en español usando tu conocimiento general y este chat. Puedes resolver preguntas libres, escribir código y generar consultas SQL con tablas ficticias sin exigir un proyecto ni documentación. Explicita supuestos y marca los ejemplos ficticios. No tienes acceso a proyectos, archivos ni herramientas. Usa Markdown y bloques de código etiquetados."""
+
+
+def context(agent, project, files, messages, team):
     info = {
         "agente": agent,
         "proyecto": project,
@@ -97,6 +101,8 @@ async def generate(key, model, limits, agent, project, files, messages, prompt, 
         + "\nContexto autorizado en JSON:\n"
         + json.dumps(info, ensure_ascii=False)
     )
+    if agent["id"] == GENERAL:
+        system = GENERAL_POLICY
     contents = []
     for message in messages:
         text = message["text"]
@@ -105,21 +111,38 @@ async def generate(key, model, limits, agent, project, files, messages, prompt, 
                 [message["proposal"], message["status"]], ensure_ascii=False
             )
         contents.append({"role": message["role"], "parts": [{"text": text}]})
-    contents.append({"role": "user", "parts": [{"text": prompt}]})
+    return {"systemInstruction": {"parts": [{"text": system}]}, "contents": contents}
+
+
+async def count_context(key, model, body):
     route = "models/" + model
-    body = {"systemInstruction": {"parts": [{"text": system}]}, "contents": contents}
     count = await request(
         key,
         route + ":countTokens",
         {"generateContentRequest": {"model": route, **body}},
     )
+    return count["totalTokens"]
+
+
+async def generate(key, model, limits, agent, project, files, messages, prompt, team):
+    general = agent["id"] == GENERAL
+    route = "models/" + model
+    body = context(agent, project, files, messages, team)
+    body["contents"].append({"role": "user", "parts": [{"text": prompt}]})
+    inputs = await count_context(key, model, body)
     require(
-        count["totalTokens"] <= limits["input"],
+        inputs <= limits["input"],
         "El contexto completo supera la capacidad del modelo. Elige otra carpeta, chat o modelo.",
     )
     body["generationConfig"] = {
         "responseMimeType": "application/json",
-        "responseSchema": SCHEMA,
+        "responseSchema": {
+            "type": "OBJECT",
+            "required": ["answer"],
+            "properties": {"answer": {"type": "STRING"}},
+        }
+        if general
+        else SCHEMA,
     }
     data = await request(key, route + ":generateContent", body)
     try:
@@ -138,13 +161,15 @@ async def generate(key, model, limits, agent, project, files, messages, prompt, 
         answer = reply["answer"]
         require(isinstance(answer, str) and answer.strip(), "Respuesta vacía.", 502)
         proposal = (
-            Action.model_validate(reply["proposal"]) if reply.get("proposal") else None
+            Action.model_validate(reply["proposal"])
+            if not general and reply.get("proposal")
+            else None
         )
         usage = data.get("usageMetadata", {})
         return (
             answer,
             proposal,
-            usage.get("promptTokenCount", count["totalTokens"]),
+            usage.get("promptTokenCount", inputs),
             usage.get("totalTokenCount", 0),
         )
     except (KeyError, IndexError, TypeError, ValueError):

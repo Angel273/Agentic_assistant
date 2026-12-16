@@ -323,3 +323,69 @@ iframe {
     font-size: clamp(25px, 7.7vw, 30px);
   }
 }
+.contextRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 6px 8px;
+}
+.contextRow:empty {
+  display: none;
+}
+.meter,
+.warning {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+}
+.meter,
+.meter:disabled {
+  margin-left: auto;
+  color: var(--muted);
+  padding: 5px 4px;
+  opacity: 1;
+}
+.meter:disabled {
+  cursor: default;
+}
+.meter b {
+  font-weight: 550;
+  color: var(--soft);
+}
+.meter progress {
+  width: 66px;
+  height: 7px;
+}
+.warning,
+.danger {
+  color: #ff986c;
+}
+.light :is(.warning, .danger) {
+  color: #a23e0d;
+}
+.warning {
+  font-weight: 550;
+  background: #ff803015;
+  padding: 6px 9px;
+  border-radius: 9px;
+}
+.warning svg {
+  width: 16px;
+  height: 16px;
+}
+@media (max-width: 760px) {
+  .meter,
+  .warning {
+    font-size: 11px;
+    gap: 5px;
+  }
+  .meter progress {
+    width: 40px;
+  }
+  .contextRow {
+    gap: 2px;
+    padding: 0 0 5px;
+  }
+}

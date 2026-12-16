@@ -61,3 +61,9 @@ node tests/browser.mjs
 ```
 
 La prueba de navegador arranca su propio servidor temporal en el puerto 3113 y usa Chromium en `/usr/bin/chromium` o la ruta indicada por `CHROMIUM`. Las pruebas sustituyen el transporte de Gemini y usan bases temporales. Para probar el proveedor real, conecta tu clave desde la aplicación y revisa una pregunta conocida y otra sin respuesta documentada antes de trabajar con datos empresariales.
+
+## Chat general y contexto
+
+**Chat general** inicia una conversación independiente sin documentos, instrucciones de agentes ni herramientas de edición. El aviso naranja identifica el modo no estricto. Para trabajar con fuentes del proyecto, selecciona el proyecto y el agente. Los chats anteriores mantienen su modo.
+
+El medidor consulta `countTokens` de Gemini al abrir un chat con historial, al cambiar el modelo y al actualizar el espacio con el chat abierto. Envía el historial y su contexto autorizado a Google para el recuento, sin el borrador. Muestra el porcentaje del límite de entrada, con aviso al 80 % y al 95 %. Si falla la medición, muestra la última entrada disponible y permite reintentar. Antes de generar se vuelve a comprobar el límite incluyendo la nueva consulta.
