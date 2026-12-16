@@ -1,0 +1,688 @@
+import { useEffect, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  PanelLeft,
+  SquarePen,
+  Search,
+  Settings as Gear,
+  Sun,
+  Moon,
+  Plus,
+  ArrowUp,
+  ChevronDown,
+  Folder,
+  FolderPlus,
+  MessageSquare,
+  SlidersHorizontal,
+  Pencil,
+  Bot,
+  Sparkles,
+  Database,
+  ChartColumn,
+  Braces,
+  BookOpen,
+  BrainCircuit,
+  Trash2,
+  CodeXml,
+  LoaderCircle,
+} from "lucide-react";
+import { mountWave } from "../wave.js";
+import { Login, Brand, AgentForm, Settings, values } from "./forms";
+import { Dialog, Review, Rich } from "./content";
+import { Library, MEMORY } from "./library";
+import type { State, Post, Chat, Agent } from "./types";
+import "@fontsource-variable/inter/index.css";
+import "../style.css";
+import "./app.css";
+
+function Wave() {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => mountWave(ref.current!), []);
+  return <canvas ref={ref} aria-hidden />;
+}
+const quick = [
+  {
+    icon: Bot,
+    name: "Crear agente",
+    prompt: "Ayúdame a crear un agente para ",
+  },
+  {
+    icon: Database,
+    name: "Consulta SQL",
+    prompt: "Guíame para escribir una consulta SQL que ",
+  },
+  {
+    icon: ChartColumn,
+    name: "Medida DAX",
+    prompt: "Ayúdame a crear una medida DAX para ",
+  },
+  {
+    icon: CodeXml,
+    name: "HTML Power BI",
+    prompt: "Diseña un componente HTML para Power BI que ",
+  },
+];
+const narrow = () => matchMedia("(max-width:840px)").matches;
+function Badge({ a }: { a: Agent }) {
+  const Icon = [BrainCircuit, Bot, Braces, CodeXml][a.depth];
+  return (
+    <i className={"badge b" + a.depth}>
+      <Icon />
+    </i>
+  );
+}
+
+function App() {
+  const [s, set] = useState<State>(),
+    [error, fail] = useState(""),
+    [busy, wait] = useState("");
+  const [pane, show] = useState(""),
+    [project, choose] = useState(""),
+    [agent, assign] = useState("architect"),
+    [chat, open] = useState(""),
+    [model, switchTo] = useState("");
+  const [editing, edit] = useState<Agent>(),
+    [file, select] = useState(MEMORY),
+    [query, search] = useState("");
+  const [draft, type] = useState(""),
+    [collapsed, collapse] = useState(narrow),
+    [light, theme] = useState(localStorage.theme === "light");
+  const input = useRef<HTMLTextAreaElement>(null),
+    log = useRef<HTMLDivElement>(null);
+  const active = s?.chats?.find((x) => x.id === chat),
+    p = s?.projects?.find((x) => x.id === project);
+  const selected = s?.agents?.find((x) => x.id === agent) ?? s?.agents?.[0];
+  const current = model || selected?.model || s?.model || "";
+  const agents =
+    s?.agents?.filter((a) => !a.project || a.project === project) ?? [];
+  function close() {
+    show("");
+    fail("");
+  }
+  function dialog(name: string) {
+    fail("");
+    show(name);
+    if (narrow()) collapse(true);
+  }
+  function start(pid = project, aid = agent, c?: Chat) {
+    if (busy === "chat") return;
+    choose(pid);
+    assign(aid);
+    open(c?.id || "");
+    switchTo(c?.model || "");
+    type("");
+    close();
+    if (narrow()) collapse(true);
+    input.current?.focus();
+  }
+  const post: Post = async (path, body, done) => {
+    if (busy) return;
+    wait(path);
+    fail("");
+    try {
+      const r = await fetch(
+        "/api/" + path,
+        path === "state"
+          ? {}
+          : {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "X-Lumen": "1",
+                "X-Revision": String(s?.rev),
+              },
+              body: JSON.stringify(body),
+            },
+      );
+      const data = await r.json();
+      if (r.status === 401) {
+        location.reload();
+        return;
+      }
+      if (!r.ok) throw Error(data.detail);
+      set(data);
+      done?.(data);
+      if (path === "logout") location.reload();
+    } catch (e) {
+      fail(e instanceof Error ? e.message : "No se pudo conectar.");
+    } finally {
+      wait("");
+    }
+  };
+  useEffect(() => {
+    post("state", {});
+    const mq = matchMedia("(max-width:840px)");
+    mq.onchange = () => collapse(mq.matches);
+    window.onkeydown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        search("");
+        dialog("Buscar chats");
+      }
+    };
+  }, []);
+  useEffect(() => {
+    document.body.classList.toggle("collapsed", collapsed);
+    document.body.classList.toggle("light", light);
+    localStorage.theme = light ? "light" : "dark";
+  }, [collapsed, light]);
+  useEffect(() => {
+    if (log.current) log.current.scrollTop = log.current.scrollHeight;
+  }, [active, busy]);
+  useEffect(() => {
+    if (input.current) {
+      input.current.style.height = "auto";
+      input.current.style.height = input.current.scrollHeight + "px";
+    }
+  }, [draft, s?.user]);
+  const alert = error && (
+    <div role="alert" className="error" onClick={() => fail("")}>
+      {error}
+    </div>
+  );
+  if (!s) return <>{alert || <LoaderCircle className="spin" />}</>;
+  if (!s.user)
+    return (
+      <div className="gate">
+        <Login setup={s.setup} post={post} />
+        {alert}
+      </div>
+    );
+  function knowledge(path = MEMORY) {
+    select(path);
+    dialog(p ? "Conocimiento" : "Nuevo proyecto");
+  }
+  function send() {
+    if (!s?.configured) return dialog("Configuración");
+    if (!s.models[current]) return dialog("Modelo");
+    if (!draft.trim() || busy) return;
+    post(
+      "chat",
+      { prompt: draft, project, agent, chat, model: current },
+      (r) => {
+        open(r.chats[0].id);
+        type("");
+        switchTo(current);
+      },
+    );
+  }
+  const list = (chats: Chat[]) =>
+    chats.map((c) => (
+      <button
+        key={c.id}
+        className={c.id === chat ? "selected" : ""}
+        onClick={() => start(c.project, c.agent, c)}
+      >
+        <MessageSquare />
+        <span>{c.title}</span>
+      </button>
+    ));
+  return (
+    <>
+      <aside>
+        <header>
+          <Brand />
+          <button aria-label="Ocultar menú" onClick={() => collapse(true)}>
+            <PanelLeft />
+          </button>
+        </header>
+        <nav>
+          <button className="primary" onClick={() => start()}>
+            <SquarePen />
+            Nuevo chat
+          </button>
+          <button
+            onClick={() => {
+              search("");
+              dialog("Buscar chats");
+            }}
+          >
+            <Search />
+            Buscar chats<kbd>Ctrl K</kbd>
+          </button>
+          <button onClick={() => knowledge()}>
+            <BookOpen />
+            Conocimiento
+          </button>
+        </nav>
+        <div id="lists">
+          <h2>
+            Proyectos
+            <button
+              aria-label="Crear proyecto"
+              onClick={() => dialog("Nuevo proyecto")}
+            >
+              <Plus />
+            </button>
+          </h2>
+          {s.projects.map((pr) => (
+            <button
+              key={pr.id}
+              className={pr === p ? "selected" : ""}
+              onClick={() => start(pr.id, "architect")}
+            >
+              <Folder />
+              <span>{pr.name}</span>
+            </button>
+          ))}
+          {!s.projects.length && (
+            <button onClick={() => dialog("Nuevo proyecto")}>
+              <FolderPlus />
+              Nuevo proyecto
+            </button>
+          )}
+          <h2>
+            Agentes
+            <button
+              aria-label="Gestionar agentes"
+              onClick={() => dialog("Gestionar agentes")}
+            >
+              <SlidersHorizontal />
+            </button>
+          </h2>
+          {agents.map((a) => (
+            <button
+              key={a.id}
+              onClick={() => start(project, a.id)}
+              className={a.id === agent ? "selected" : ""}
+            >
+              <Badge a={a} />
+              <span>{a.name}</span>
+            </button>
+          ))}
+          {p && (
+            <button
+              onClick={() => {
+                edit(undefined);
+                dialog("Nuevo agente");
+              }}
+            >
+              <Plus />
+              Nuevo agente
+            </button>
+          )}
+          {s.chats.length > 0 && <h2>Chats recientes</h2>}
+          {list(s.chats.slice(0, 25))}
+        </div>
+        <footer>
+          <button onClick={() => dialog("Configuración")}>
+            <Gear />
+            Configuración
+          </button>
+        </footer>
+      </aside>
+      <div id="shade" onClick={() => collapse(true)} />
+      <main>
+        <header>
+          <button
+            id="toggle"
+            aria-label="Mostrar menú"
+            onClick={() => collapse(false)}
+          >
+            <PanelLeft />
+          </button>
+          <button id="project" onClick={() => dialog("Proyectos")}>
+            <Folder />
+            <span>{p?.name || "Sin proyecto"}</span>
+            <ChevronDown />
+          </button>
+          {active && (
+            <button
+              aria-label="Eliminar chat"
+              onClick={() => {
+                if (confirm("¿Eliminar este chat y sus propuestas?"))
+                  post("remove", { collection: "chats", id: chat }, () =>
+                    start(),
+                  );
+              }}
+            >
+              <Trash2 />
+            </button>
+          )}
+          <button
+            id="theme"
+            aria-label="Cambiar tema"
+            onClick={() => theme(!light)}
+          >
+            {light ? <Moon /> : <Sun />}
+          </button>
+          {p && (
+            <button
+              aria-label="Memoria del proyecto"
+              onClick={() => knowledge()}
+            >
+              <BookOpen />
+            </button>
+          )}
+        </header>
+        <section className={active || busy === "chat" ? "chat" : ""}>
+          <div id="hero">
+            <Wave />
+            <h1>¿Qué quieres analizar?</h1>
+          </div>
+          <div id="messages" ref={log}>
+            {active?.messages.map((m, i) =>
+              m.role === "user" ? (
+                <article key={i}>{m.text}</article>
+              ) : (
+                <div className="answer" key={i}>
+                  <small>
+                    {selected?.name} · {m.model} · {m.tokens} tokens
+                  </small>
+                  <Rich text={m.text} />
+                  {m.sources?.map((f) => (
+                    <button key={f} onClick={() => knowledge(f)}>
+                      <BookOpen />
+                      {f}
+                    </button>
+                  ))}
+                  {m.proposal && (
+                    <Review
+                      m={m}
+                      p={p}
+                      decide={(approve) =>
+                        post("decision", { chat, index: i, approve })
+                      }
+                    />
+                  )}
+                </div>
+              ),
+            )}
+            {busy === "chat" && (
+              <>
+                <article>{draft}</article>
+                <div className="answer row">
+                  <LoaderCircle className="spin" />
+                  {selected?.name}
+                </div>
+              </>
+            )}
+          </div>
+          <div id="bottom">
+            {!pane && alert}
+            <form
+              id="composer"
+              onSubmit={(e) => {
+                e.preventDefault();
+                send();
+              }}
+            >
+              <textarea
+                ref={input}
+                rows={1}
+                aria-label="Mensaje"
+                maxLength={50000}
+                value={busy === "chat" ? "" : draft}
+                disabled={busy === "chat"}
+                placeholder="Escribe tu consulta..."
+                onChange={(e) => type(e.target.value)}
+                onKeyDown={(e) => {
+                  if (
+                    e.key === "Enter" &&
+                    !e.shiftKey &&
+                    !e.nativeEvent.isComposing
+                  ) {
+                    e.preventDefault();
+                    send();
+                  }
+                }}
+              />
+              <div className="row">
+                <button
+                  type="button"
+                  className="box"
+                  aria-label="Añadir conocimiento"
+                  onClick={() => knowledge()}
+                >
+                  <Plus />
+                </button>
+                <button
+                  type="button"
+                  id="agent"
+                  onClick={() => dialog("Agentes")}
+                >
+                  <Sparkles />
+                  <span>{selected?.name}</span>
+                  <ChevronDown />
+                </button>
+                <button
+                  type="button"
+                  id="model"
+                  onClick={() =>
+                    dialog(s.configured ? "Modelo" : "Configuración")
+                  }
+                >
+                  <span>{current || "Gemini"}</span>
+                  <ChevronDown />
+                </button>
+                <button id="send" aria-label="Enviar" disabled={!!busy}>
+                  <ArrowUp />
+                </button>
+              </div>
+            </form>
+            <div id="tasks">
+              {quick.map(({ name, prompt, icon: Icon }, i) => (
+                <button
+                  key={name}
+                  onClick={() => {
+                    if (i === 0 && !selected?.create) assign("architect");
+                    type(prompt);
+                    input.current?.focus();
+                  }}
+                >
+                  <Icon
+                    color={["#70a7ff", "#bd9aff", "#4ed9bb", "#ffac67"][i]}
+                  />
+                  {name}
+                </button>
+              ))}
+            </div>
+          </div>
+        </section>
+      </main>
+      {pane && (
+        <Dialog title={pane} wide={pane === "Conocimiento"} close={close}>
+          {alert}
+          {pane === "Configuración" && (
+            <Settings s={s} post={post} close={close} />
+          )}
+          {pane === "Nuevo proyecto" && (
+            <form
+              onSubmit={(e) =>
+                post(
+                  "change",
+                  { action: { kind: "project", ...values(e) } },
+                  (r) => start(r.projects.at(-1)!.id, "architect"),
+                )
+              }
+            >
+              <label>
+                Nombre
+                <input name="name" required maxLength={80} />
+              </label>
+              <label>
+                Visual HTML de Power BI
+                <input
+                  name="content"
+                  placeholder="Por definir"
+                  maxLength={200}
+                />
+              </label>
+              <button className="primary">Crear proyecto</button>
+            </form>
+          )}
+          {pane === "Proyectos" && (
+            <>
+              <button onClick={() => start("", "architect")}>
+                Sin proyecto
+              </button>
+              {s.projects.map((i) => (
+                <div className="row" key={i.id}>
+                  <button onClick={() => start(i.id, "architect")}>
+                    <Folder />
+                    <span>{i.name}</span>
+                  </button>
+                  <button
+                    className="end"
+                    aria-label="Eliminar proyecto"
+                    onClick={() => {
+                      if (
+                        confirm(
+                          "¿Borrar el proyecto " +
+                            i.name +
+                            " y su documentación?",
+                        )
+                      )
+                        post(
+                          "remove",
+                          { collection: "projects", id: i.id },
+                          () => (i === p ? start("", "architect") : close()),
+                        );
+                    }}
+                  >
+                    <Trash2 />
+                  </button>
+                </div>
+              ))}
+              <button onClick={() => dialog("Nuevo proyecto")}>
+                <Plus />
+                Nuevo proyecto
+              </button>
+            </>
+          )}
+          {pane === "Conocimiento" && p && (
+            <Library p={p} post={post} initial={file} />
+          )}
+          {pane === "Agentes" && (
+            <>
+              {agents.map((a) => (
+                <button
+                  key={a.id}
+                  onClick={() => {
+                    if (busy === "chat") return;
+                    if (active && agent !== a.id) start(project, a.id);
+                    else {
+                      assign(a.id);
+                      if (!active) switchTo("");
+                      close();
+                    }
+                  }}
+                >
+                  <Badge a={a} />
+                  {a.name}
+                </button>
+              ))}
+              <button onClick={() => dialog("Gestionar agentes")}>
+                <SlidersHorizontal />
+                Gestionar agentes
+              </button>
+            </>
+          )}
+          {pane === "Gestionar agentes" && (
+            <>
+              {agents.map((a) => (
+                <button
+                  key={a.id}
+                  style={{ paddingLeft: 8 + a.depth * 12 }}
+                  onClick={() => {
+                    edit(a);
+                    dialog(a.depth ? "Editar agente" : "Arquitecto");
+                  }}
+                >
+                  <Badge a={a} />
+                  <span>
+                    {a.name}
+                    <small>{agents.find((b) => b.id === a.parent)?.name}</small>
+                  </span>
+                  {!!a.depth && <Pencil className="end" />}
+                </button>
+              ))}
+              <button
+                onClick={() => {
+                  edit(undefined);
+                  dialog(p ? "Nuevo agente" : "Nuevo proyecto");
+                }}
+              >
+                <Plus />
+                {p ? "Nuevo agente" : "Nuevo proyecto"}
+              </button>
+            </>
+          )}
+          {pane === "Arquitecto" && <Rich text={s.agents[0].instructions} />}
+          {p && ["Nuevo agente", "Editar agente"].includes(pane) && (
+            <AgentForm
+              s={s}
+              p={p}
+              a={editing}
+              post={post}
+              done={(id) => start(project, id)}
+            />
+          )}
+          {pane === "Editar agente" && editing && (
+            <button
+              onClick={() => {
+                if (confirm("¿Borrar este agente?"))
+                  post("remove", { collection: "agents", id: editing.id }, () =>
+                    start(project, "architect"),
+                  );
+              }}
+            >
+              <Trash2 />
+              Eliminar agente
+            </button>
+          )}
+          {pane === "Modelo" && (
+            <>
+              <small>
+                El cambio conserva el contexto. La precisión puede variar entre
+                modelos.
+              </small>
+              {Object.entries(s.models).map(([m, limits]) => (
+                <button
+                  key={m}
+                  className={m === current ? "selected" : ""}
+                  onClick={() => {
+                    if (busy === "chat") return;
+                    if (
+                      active &&
+                      m !== current &&
+                      !confirm("¿Cambiar de modelo para el siguiente mensaje?")
+                    )
+                      return;
+                    switchTo(m);
+                    close();
+                  }}
+                >
+                  {m}
+                  <small className="end">
+                    {limits.input.toLocaleString()} tokens
+                  </small>
+                </button>
+              ))}
+            </>
+          )}
+          {pane === "Buscar chats" && (
+            <>
+              <input
+                autoFocus
+                type="search"
+                placeholder="Buscar..."
+                value={query}
+                onChange={(e) => search(e.target.value)}
+              />
+              {list(
+                s.chats.filter((c) =>
+                  c.messages.some((m) =>
+                    m.text.toLowerCase().includes(query.toLowerCase()),
+                  ),
+                ),
+              )}
+            </>
+          )}
+          {busy && <LoaderCircle className="spin" />}
+        </Dialog>
+      )}
+    </>
+  );
+}
+createRoot(document.getElementById("root")!).render(<App />);

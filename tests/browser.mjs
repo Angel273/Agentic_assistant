@@ -1,0 +1,100 @@
+import { spawn } from "node:child_process";
+import { chromium } from "playwright-core";
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
+const server = spawn(
+  ".venv/bin/uvicorn",
+  ["tests.demo:app", "--port", "3113"],
+  { stdio: ["ignore", "ignore", "pipe"] },
+);
+await new Promise((resolve, reject) => {
+  server.on("exit", reject);
+  server.stderr.on("data", (d) => {
+    if (d.toString().includes("Uvicorn running")) resolve();
+  });
+});
+const browser = await chromium.launch({
+  executablePath: process.env.CHROMIUM || "/usr/bin/chromium",
+  args: ["--no-sandbox"],
+});
+const p = await browser.newPage({ viewport: { width: 1360, height: 850 } });
+p.setDefaultTimeout(4000);
+const btn = (name) =>
+  p.getByRole("button", { name, exact: true }).first().click();
+const fill = (name, value) => p.locator('[name="' + name + '"]').fill(value);
+const errors = [];
+p.on("pageerror", (e) => errors.push(e.message));
+p.on("console", (m) => {
+  if (m.type() === "error") console.log(m.text().slice(0, 200));
+});
+const tmp = await fs.mkdtemp(os.tmpdir() + "/lumen-");
+try {
+  await p.goto("http://127.0.0.1:3113");
+  await fill("token", "local-test-installation");
+  await fill("user", "analista");
+  await fill("password", "prueba-segura-123");
+  await btn("Crear cuenta");
+  await btn("Configuración");
+  await fill("key", "fake-token");
+  await btn("Conectar Gemini");
+  await btn("Guardar");
+  await btn("Nuevo proyecto");
+  await fill("name", "Proyecto");
+  await fill("content", "HTML Content Lite");
+  await p.locator("dialog form .primary").click();
+  await btn("Conocimiento");
+  await fs.mkdir(tmp + "/sql");
+  for (const file of [
+    "AGENTS.md",
+    "sql/agents.md",
+    "sql/ventas.md",
+    "privado.md",
+  ])
+    await fs.writeFile(tmp + "/" + file, file);
+  await p.locator("[webkitdirectory]").setInputFiles(tmp);
+  await p.getByText("sql/ventas.md", { exact: true }).first().waitFor();
+  await btn("Cerrar");
+  async function send(text) {
+    await p.locator("#composer textarea").fill(text);
+    await btn("Enviar");
+  }
+  await send("crear Ventas");
+  await btn("Aprobar y guardar");
+  await btn("Ventas");
+  await send("crear Ayudante");
+  await btn("Aprobar y guardar");
+  await btn("Ayudante");
+  await send("guardar sql/ventas.md");
+  await btn("Aprobar y guardar");
+  await p.locator("#model").click();
+  p.once("dialog", (d) => d.accept());
+  await p.getByText("gemini-pro", { exact: false }).last().click();
+  await send("cambiar");
+  await p.locator(".answer").nth(1).waitFor();
+  await btn("Vista previa");
+  const frame = p.frameLocator("iframe");
+  await frame.getByText("Indicador").waitFor();
+  assert.equal(await frame.locator("script").count(), 0);
+  await btn("Cerrar");
+  await btn("Nuevo chat");
+  await p.waitForTimeout(300);
+  await p.screenshot({ path: "/tmp/lumen.jpg" });
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.waitForTimeout(400);
+  await p.screenshot({ path: "/tmp/lumen-phone.jpg" });
+  assert.ok(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
+  await btn("Mostrar menú");
+  await btn("Configuración");
+  await btn("Cerrar sesión · analista");
+  await p.getByRole("button", { name: "Entrar" }).waitFor();
+  assert.deepEqual(errors, []);
+  console.log("Browser OK");
+} catch (e) {
+  console.log((await p.locator("body").innerText()).slice(-900), errors);
+  throw e;
+} finally {
+  server.kill();
+  await browser.close();
+  await fs.rm(tmp, { recursive: true });
+}

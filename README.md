@@ -1,0 +1,63 @@
+# Lumen BI
+
+Asistente personal para documentar proyectos de Business Intelligence y preparar SQL, DAX, Power Query M y componentes HTML. El servidor solo consulta Gemini cuando se configura una clave o se solicita una respuesta. No tiene conectores a bases de datos de negocio ni ejecuta el código generado.
+
+## Inicio local
+
+Requiere Node 24, Python 3.12 y uv. En Linux o macOS, desde la rama `develop`, ejecuta
+
+```sh
+npm ci
+uv venv --python 3.12
+uv pip install -r requirements.txt
+npm run dev
+```
+
+Abre [Lumen BI local](http://127.0.0.1:3100). En otra terminal de la misma carpeta, consulta el código de instalación con `cat .data/LUMEN_SETUP`. Úsalo en el primer registro junto a tu usuario y una contraseña de al menos 12 caracteres. El código deja de permitir registros cuando existe la cuenta. Una sesión dura 12 horas y un nuevo acceso invalida la anterior.
+
+En Windows con PowerShell, usa `npm run build` y `.venv\Scripts\python.exe -m uvicorn server.app:app --port 3100` en lugar de `npm run dev`. Consulta el código con `Get-Content .data/LUMEN_SETUP`.
+
+### Alternativa con Docker
+
+```sh
+docker build -t lumen-bi .
+docker run -d --name lumen-bi-local -p 127.0.0.1:3100:3100 -v lumen-data:/data lumen-bi
+docker exec lumen-bi-local cat /data/LUMEN_SETUP
+```
+
+El volumen conserva los datos al recrear el contenedor. En entornos con CA corporativa se puede añadir `--secret id=ca,src=/etc/ssl/certs/ca-certificates.crt` a la compilación.
+
+## Primer proyecto
+
+1. Abre **Configuración**, conecta tu clave de Google AI Studio y selecciona un modelo Gemini de texto. Las tarifas opcionales por millón sirven para estimar el consumo a la tarifa actual. Consulta la facturación de Google para el importe real.
+2. Crea un proyecto. El visual HTML se registra en `memoria/configuracion.md`. Actualízalo en **Conocimiento** cuando cambie.
+3. Importa una carpeta o archivos Markdown UTF-8. Se copian los archivos, conservando las rutas relativas dentro de la carpeta elegida. Los demás formatos y los directorios vacíos se omiten. Para crear una subcarpeta escribe una ruta como `SQL/AGENTS.md` en **Nuevo archivo**. Para sincronizar cambios externos vuelve a importar y revisa las rutas que se reemplazarán.
+4. Selecciona **Arquitecto** en ese proyecto. Puedes pedirle «Examina las reglas y crea un arquitecto de SQL limitado a la carpeta SQL que pueda proponer cambios y crear especialistas». Revisa los permisos, carpeta e instrucciones antes de aprobar. Para que el nuevo arquitecto cree un especialista, selecciónalo y haz la siguiente solicitud en su chat.
+5. Cada propuesta crea un proyecto, un agente o un archivo completo, o actualiza un archivo existente. Revisa las diferencias y aprueba o rechaza. Si cambian las fuentes, solicita otra propuesta. Para documentar una solución pide al agente que la guarde en un archivo de su ámbito.
+6. Genera código y cópialo desde el chat. La vista previa usa HTML o SVG estático aislado. Para DAX solicita también un bloque HTML equivalente. Comprueba el resultado en el visual real de Power BI.
+7. Descarga los Markdown vigentes desde **Conocimiento → ZIP**. El ZIP no incluye conversaciones, agentes, claves ni versiones previas.
+
+## Límites y privacidad
+
+- La cuenta personal administra todos los proyectos. El Arquitecto inicial conoce el proyecto seleccionado. Los demás agentes pertenecen a un proyecto y leen una carpeta con todas sus subcarpetas. Varios agentes pueden compartirla. También reciben la configuración del visual y los `AGENTS.md` de las carpetas superiores, sin distinguir mayúsculas en el nombre del archivo. Solo pueden proponer escrituras dentro de su carpeta.
+- El servidor valida las propuestas al aprobarlas. Hay hasta tres niveles debajo del Arquitecto y ocho hijos directos por agente y proyecto. Los hijos no pueden adquirir permisos adicionales. No se ejecutan tareas recursivas autónomas.
+- Cada consulta envía a Google las instrucciones, los Markdown vigentes del ámbito y la conversación completa, incluidas las propuestas anteriores. El historial puede conservar fragmentos de archivos eliminados. Evita guardar secretos en documentos o mensajes. Para retirar información elimina también los chats pertinentes.
+- El selector permite cambiar de modelo Gemini. Antes de generar se cuentan los tokens y se bloquea una consulta que no cabe, sin truncarla. El catálogo depende de la API y algunos modelos pueden rechazar la salida estructurada. Las reglas sobre fuentes y precisión se transmiten como instrucciones al modelo. Revisa las citas, los cálculos y el código antes de utilizarlos.
+- Máximo de 500 archivos y 4 MB de Markdown por proyecto, 512 000 bytes por archivo y diez versiones anteriores por ruta. Los nombres de carpeta distinguen mayúsculas. El MVP carga el espacio personal completo y usa una revisión para evitar sobrescrituras simultáneas. Si editas en dos pestañas, recarga la desactualizada.
+- Las respuestas se entregan completas. Los contadores solo incluyen respuestas procesadas y guardadas. No se importan automáticamente los datos locales del prototipo.
+
+## Persistencia
+
+FastAPI sirve únicamente la compilación de React en `dist` y la API bajo `/api`. No expongas el directorio del repositorio mediante un servidor estático o el servidor de Vite. La base SQLite local, la clave de cifrado Fernet y el código de registro residen en `.data` o `LUMEN_DATA`. La contraseña usa Argon2id y la clave Gemini se guarda cifrada. La documentación y los chats se almacenan en texto legible. Protege el disco y las copias. No compartas los archivos de instalación.
+
+Para PostgreSQL configura `DATABASE_URL`, `LUMEN_KEY` y `LUMEN_SETUP` como secretos del entorno y usa HTTPS. Genera una clave Fernet estable con `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` y un código largo con `python -c "import secrets; print(secrets.token_urlsafe(32))"`. La cookie exige HTTPS con PostgreSQL. Para SQLite bajo HTTPS activa `LUMEN_HTTPS=1`. Usa una sola instancia y un solo proceso. Haz copias de la base de datos y conserva la clave de cifrado por separado. El primer inicio crea la tabla. Cambiar de base no migra datos.
+
+## Pruebas locales
+
+```sh
+npm run build
+.venv/bin/python -m pytest -q
+node tests/browser.mjs
+```
+
+La prueba de navegador arranca su propio servidor temporal en el puerto 3113 y usa Chromium en `/usr/bin/chromium` o la ruta indicada por `CHROMIUM`. Las pruebas sustituyen el transporte de Gemini y usan bases temporales. Para probar el proveedor real, conecta tu clave desde la aplicación y revisa una pregunta conocida y otra sin respuesta documentada antes de trabajar con datos empresariales.

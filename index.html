@@ -3,75 +3,11 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
     <title>Lumen BI</title>
   </head>
   <body>
-    <aside>
-      <header>
-        <strong
-          ><svg width="30" height="30" viewBox="0 0 30 30">
-            <path fill="#84bcff" d="M0 25l4-13h7L7 25Z" />
-            <path fill="#498dff" d="M9 25L16 3h7l-7 22Z" />
-            <path fill="#2863fa" d="M18 25l4-13h7l-4 13Z" /></svg
-          >Lumen BI</strong
-        ><button data-act="toggle" aria-label="Ocultar menú">@PanelLeft</button>
-      </header>
-      <nav>
-        <button class="primary" data-act="new">@SquarePen Nuevo chat</button
-        ><button data-act="search">
-          @Search Buscar chats<kbd>Ctrl K</kbd>
-        </button>
-      </nav>
-      <div id="lists"></div>
-      <footer>
-        <button data-act="settings">@Settings Configuración</button>
-      </footer>
-    </aside>
-    <div id="shade" data-act="toggle"></div>
-    <main>
-      <header>
-        <button id="toggle" data-act="toggle" aria-label="Mostrar menú">
-          @PanelLeft</button
-        ><button id="project" data-act="projects"></button
-        ><button id="theme" data-act="theme" aria-label="Cambiar tema">
-          @Sun
-        </button>
-      </header>
-      <section>
-        <div id="hero">
-          <canvas></canvas>
-          <h1>¿Qué quieres analizar?</h1>
-        </div>
-        <div id="messages"></div>
-        <div id="bottom">
-          <form id="composer">
-            <div id="files"></div>
-            <textarea
-              rows="1"
-              aria-label="Mensaje"
-              placeholder="Escribe tu consulta..."
-            ></textarea>
-            <div class="row">
-              <button
-                type="button"
-                data-act="attach"
-                aria-label="Adjuntar archivos"
-                class="box"
-              >
-                @Plus</button
-              ><input type="file" multiple hidden /><button
-                type="button"
-                id="agent"
-                data-act="agents"
-              ></button
-              ><button id="send" aria-label="Enviar">@ArrowUp</button>
-            </div>
-          </form>
-          <div id="tasks"></div>
-        </div>
-      </section>
-    </main>
-    <dialog></dialog>
-    <script type="module" src="/main.js"></script>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
