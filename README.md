@@ -25,7 +25,7 @@ docker run -d --name lumen-bi-local -p 127.0.0.1:3100:3100 -v lumen-data:/data l
 docker exec lumen-bi-local cat /data/LUMEN_SETUP
 ```
 
-El volumen conserva los datos al recrear el contenedor. En entornos con CA corporativa se puede añadir `--secret id=ca,src=/etc/ssl/certs/ca-certificates.crt` a la compilación.
+El volumen conserva los datos al recrear el contenedor.
 
 ## Primer proyecto
 
