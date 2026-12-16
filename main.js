@@ -1,3 +1,4 @@
+import { mountWave } from "./wave.js";
 import "@fontsource-variable/inter/index.css";
 import "./style.css";
 import {
@@ -411,45 +412,4 @@ $("#composer").onsubmit = (e) => {
   input.focus();
 };
 draw();
-const canvas = $("canvas");
-function wave() {
-  const w = canvas.clientWidth,
-    h = canvas.clientHeight;
-  if (!w) return;
-  canvas.width = w * 2;
-  canvas.height = h * 2;
-  const ctx = canvas.getContext("2d");
-  ctx.scale(2, 2);
-  const glow = ctx.createRadialGradient(
-    w / 2,
-    h * 0.56,
-    0,
-    w / 2,
-    h * 0.56,
-    w * 0.44,
-  );
-  glow.addColorStop(0, "#185bff21");
-  glow.addColorStop(1, "#185bff00");
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, w, h);
-  for (let j = 0; j < 42; j++) {
-    const z = j / 41;
-    for (let i = 0; i < 185; i++) {
-      const t = i / 184,
-        x = t * w;
-      const intensity = Math.sin(t * Math.PI) ** 1.65;
-      const y =
-        h *
-        (0.53 +
-          (z - 0.5) * 0.31 +
-          (0.19 * Math.sin(10 * t + z * 3.6 - 1.4) +
-            0.087 * Math.cos(19 * t - z * 2)) *
-            Math.sqrt(intensity));
-      ctx.fillStyle = `rgba(${37 + z * 63},${95 + z * 80},255,${intensity * (0.33 + z * 0.65)})`;
-      ctx.beginPath();
-      ctx.arc(x, y, (0.7 + z * 0.58) * Math.min(1, w / 540), 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-}
-new ResizeObserver(wave).observe(canvas);
+mountWave($("canvas"));

@@ -192,7 +192,7 @@ canvas {
   left: -5%;
   height: 215px;
   top: -72px;
-  pointer-events: none;
+  background: radial-gradient(ellipse at center, #185bff21, transparent 70%);
   mask-image: linear-gradient(transparent, #000 15% 89%, transparent);
 }
 h1 {
