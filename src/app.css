@@ -389,3 +389,108 @@ iframe {
     padding: 0 0 5px;
   }
 }
+.artifact > .row {
+  gap: 5px;
+  padding: 6px 9px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+.artifact .row > svg,
+.tool.active {
+  color: #78a9ff;
+}
+.tool.active {
+  background: #4388ff26;
+}
+.artifact .row button,
+.artifact .row a {
+  width: auto;
+  padding: 7px;
+  white-space: nowrap;
+}
+.artifact .row a:hover {
+  background: var(--hover);
+  border-radius: 8px;
+}
+.artifact .tabs {
+  display: flex;
+  margin-left: 8px;
+  background: var(--bg);
+  border-radius: 9px;
+  padding: 2px;
+}
+.artifact [aria-pressed="true"] {
+  background: var(--line);
+  color: var(--text);
+}
+.artifact iframe {
+  display: block;
+  height: 255px;
+  border-radius: 0;
+}
+.artifact pre {
+  background: #10141f;
+  color: #e0e8fa;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.75;
+  max-height: 420px;
+}
+.artifact code {
+  font:
+    13px/1.75 ui-monospace,
+    Consolas,
+    monospace;
+}
+.artifact code span {
+  white-space: inherit;
+  overflow: visible;
+}
+.hljs-keyword,
+.hljs-name {
+  color: #9bafff;
+}
+.hljs-string,
+.hljs-number {
+  color: #71dfbb;
+}
+.hljs-attr,
+.hljs-built_in,
+.hljs-type {
+  color: #ffc48f;
+}
+.hljs-comment {
+  color: #959eb2;
+}
+dialog .artifact iframe,
+dialog .artifact pre {
+  height: 60vh;
+  max-height: 60vh;
+}
+@media (max-width: 540px) {
+  .artifact > .row {
+    gap: 2px;
+    font-size: 11px;
+    padding: 5px;
+  }
+  .artifact .row button,
+  .artifact .row a {
+    padding: 5px;
+  }
+  .artifact .tabs {
+    margin-left: 2px;
+  }
+  .artifact .row > svg {
+    display: none;
+  }
+  .artifact .lucide {
+    width: 15px;
+  }
+  #composer .tool {
+    padding: 5px;
+    flex: none;
+  }
+  .artifact pre {
+    padding: 10px;
+  }
+}

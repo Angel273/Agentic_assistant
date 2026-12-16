@@ -85,7 +85,62 @@ async def models(key):
 
 
 GENERAL = "general"
-GENERAL_POLICY = """Eres un asistente de propósito general. Responde en español usando tu conocimiento general y este chat. Puedes resolver preguntas libres, escribir código y generar consultas SQL con tablas ficticias sin exigir un proyecto ni documentación. Explicita supuestos y marca los ejemplos ficticios. No tienes acceso a proyectos, archivos ni herramientas. Usa Markdown y bloques de código etiquetados."""
+GENERAL_POLICY = """Eres un asistente de propósito general. Responde en español usando tu conocimiento general y este chat. Puedes resolver preguntas libres, escribir código y generar consultas SQL con tablas ficticias sin exigir un proyecto ni documentación. Explicita supuestos y marca los ejemplos ficticios. No tienes acceso a proyectos ni archivos. Usa Markdown y bloques de código etiquetados."""
+
+
+FORMAT = """ Siempre entrega código en bloques Markdown cercados con triple acento grave y lenguaje sql, dax, m, html o svg. Formatea SQL en varias líneas. Para visualizar componentes proporciona HTML autónomo con CSS integrado o SVG, sin scripts ni recursos externos. La aplicación renderiza los bloques, no dupliques una previsualización textual."""
+GENERAL_POLICY += FORMAT
+POLICY += FORMAT
+
+CARD_TOOL = {
+    "name": "mostrar_tarjeta",
+    "description": "Presenta código formateado al usuario. HTML y SVG se renderizan en una vista aislada. Usa otra tarjeta HTML junto a DAX para mostrar el diseño.",
+    "parameters": {
+        "type": "OBJECT",
+        "properties": {
+            "language": {
+                "type": "STRING",
+                "enum": ["sql", "html", "svg", "dax", "m", "css", "json", "python"],
+            },
+            "code": {
+                "type": "STRING",
+                "description": "Código completo sin delimitadores Markdown",
+            },
+            "description": {
+                "type": "STRING",
+                "description": "Explicación o supuestos, en español",
+            },
+        },
+        "required": ["language", "code"],
+    },
+}
+
+
+def tool_answer(parts):
+    blocks = []
+    used = False
+    for part in parts:
+        if part.get("thought"):
+            continue
+        call = part.get("functionCall")
+        if not call:
+            blocks.append(part.get("text", ""))
+            continue
+        args = call["args"]
+        lang = args["language"]
+        code = args["code"]
+        require(
+            call["name"] == CARD_TOOL["name"]
+            and lang in CARD_TOOL["parameters"]["properties"]["language"]["enum"]
+            and isinstance(code, str)
+            and code.strip(),
+            "Tarjeta no válida.",
+            502,
+        )
+        fence = "`" * max([3] + [len(x) + 1 for x in re.findall(r"`+", code)])
+        blocks.extend([args.get("description", ""), f"{fence}{lang}\n{code}\n{fence}"])
+        used = True
+    return "\n\n".join(blocks).strip(), used
 
 
 def context(agent, project, files, messages, team):
@@ -124,16 +179,23 @@ async def count_context(key, model, body):
     return count["totalTokens"]
 
 
-async def generate(key, model, limits, agent, project, files, messages, prompt, team):
+async def generate(
+    key,
+    model,
+    limits,
+    agent,
+    project,
+    files,
+    messages,
+    prompt,
+    team,
+    reasoning=False,
+    cards=False,
+):
     general = agent["id"] == GENERAL
     route = "models/" + model
     body = context(agent, project, files, messages, team)
     body["contents"].append({"role": "user", "parts": [{"text": prompt}]})
-    inputs = await count_context(key, model, body)
-    require(
-        inputs <= limits["input"],
-        "El contexto completo supera la capacidad del modelo. Elige otra carpeta, chat o modelo.",
-    )
     body["generationConfig"] = {
         "responseMimeType": "application/json",
         "responseSchema": {
@@ -144,6 +206,26 @@ async def generate(key, model, limits, agent, project, files, messages, prompt, 
         if general
         else SCHEMA,
     }
+    if cards:
+        body["generationConfig"] = {}
+        body["tools"] = [{"functionDeclarations": [CARD_TOOL]}]
+        body["systemInstruction"]["parts"][0]["text"] += (
+            "\nEn este turno usa mostrar_tarjeta para cada ejemplo de código. Si faltan requisitos, pregunta en texto normal. No generes propuestas de modificación."
+        )
+    if reasoning:
+        modern = model.startswith("gemini-3")
+        require(
+            modern or model.startswith("gemini-2.5") or model.endswith("-latest"),
+            "Elige Gemini 2.5 o 3 para el razonamiento ampliado.",
+        )
+        body["generationConfig"]["thinkingConfig"] = (
+            {"thinkingLevel": "HIGH"} if modern else {"thinkingBudget": 4096}
+        )
+    inputs = await count_context(key, model, body)
+    require(
+        inputs <= limits["input"],
+        "El contexto completo supera la capacidad del modelo. Elige otra carpeta, chat o modelo.",
+    )
     data = await request(key, route + ":generateContent", body)
     try:
         candidate = data["candidates"][0]
@@ -157,7 +239,12 @@ async def generate(key, model, limits, agent, project, files, messages, prompt, 
             for p in candidate["content"]["parts"]
             if not p.get("thought")
         )
-        reply = json.loads(raw)
+        used = False
+        if cards:
+            answer, used = tool_answer(candidate["content"]["parts"])
+            reply = {"answer": answer}
+        else:
+            reply = json.loads(raw)
         answer = reply["answer"]
         require(isinstance(answer, str) and answer.strip(), "Respuesta vacía.", 502)
         proposal = (
@@ -171,6 +258,7 @@ async def generate(key, model, limits, agent, project, files, messages, prompt, 
             proposal,
             usage.get("promptTokenCount", inputs),
             usage.get("totalTokenCount", 0),
+            used,
         )
     except (KeyError, IndexError, TypeError, ValueError):
         raise HTTPException(

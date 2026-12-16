@@ -24,7 +24,7 @@ async def fake(key, route, body=None, params=None):
                     "inputTokenLimit": 10000,
                     "outputTokenLimit": 1000,
                 }
-                for n in ("flash", "pro")
+                for n in ("flash", "pro", "2.5-flash-lite")
             ]
         }
     if route.endswith(":countTokens"):
@@ -33,6 +33,30 @@ async def fake(key, route, body=None, params=None):
     assert route.endswith(":generateContent")
     prompt = body["contents"][-1]["parts"][0]["text"]
     system = body["systemInstruction"]["parts"][0]["text"]
+    if body.get("tools"):
+        assert body["tools"][0]["functionDeclarations"][0]["name"] == "mostrar_tarjeta"
+        assert body["generationConfig"]["thinkingConfig"]["thinkingBudget"] == 4096
+        return {
+            "candidates": [
+                {
+                    "finishReason": "STOP",
+                    "content": {
+                        "parts": [
+                            {"thought": True, "text": "hidden"},
+                            {
+                                "functionCall": {
+                                    "name": "mostrar_tarjeta",
+                                    "args": {
+                                        "language": "html",
+                                        "code": "<style>.kpi{color:blue}</style><div class='kpi'>Ventas</div>",
+                                    },
+                                }
+                            },
+                        ]
+                    },
+                }
+            ]
+        }
     if system == gemini.GENERAL_POLICY:
         assert (
             "proposal" not in body["generationConfig"]["responseSchema"]["properties"]
@@ -50,6 +74,8 @@ async def fake(key, route, body=None, params=None):
             "sql/agents.md",
             "memoria/configuracion.md",
         }
+    if prompt.startswith("genera una consulta"):
+        reply["answer"] = "SELECT nombre, SUM(monto) FROM ventas GROUP BY nombre;"
     if prompt.startswith("crear"):
         reply["proposal"] = {
             "kind": "agent",

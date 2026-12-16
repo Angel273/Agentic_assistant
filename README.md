@@ -67,3 +67,9 @@ La prueba de navegador arranca su propio servidor temporal en el puerto 3113 y u
 **Chat general** inicia una conversación independiente sin documentos, instrucciones de agentes ni herramientas de edición. El aviso naranja identifica el modo no estricto. Para trabajar con fuentes del proyecto, selecciona el proyecto y el agente. Los chats anteriores mantienen su modo.
 
 El medidor consulta `countTokens` de Gemini al abrir un chat con historial, al cambiar el modelo y al actualizar el espacio con el chat abierto. Envía el historial y su contexto autorizado a Google para el recuento, sin el borrador. Muestra el porcentaje del límite de entrada, con aviso al 80 % y al 95 %. Si falla la medición, muestra la última entrada disponible y permite reintentar. Antes de generar se vuelve a comprobar el límite incluyendo la nueva consulta.
+
+## Tarjetas y herramientas
+
+Los bloques SQL se muestran en tarjetas con resaltado. Las consultas SQL simples de una sola línea se formatean para facilitar su lectura. HTML y SVG se renderizan en un iframe aislado con CSS, sin scripts ni conexiones externas. Podés alternar entre vista y código, ampliar, copiar o descargar como texto. La vista no evalúa DAX ni reproduce las restricciones particulares de cada visual de Power BI.
+
+La llave junto al selector de modelo abre **Herramientas**. El razonamiento ampliado solicita un presupuesto de 4096 tokens en Gemini 2.5 o nivel alto en Gemini 3. Los alias latest pueden variar de capacidades. Google puede cobrar tokens adicionales. La opción de tarjeta ofrece a Gemini la función local `mostrar_tarjeta` para el próximo turno. Ese turno admite texto y tarjetas, sin modificar archivos ni agentes. La tarjeta solo presenta código. No requiere razonamiento ampliado.

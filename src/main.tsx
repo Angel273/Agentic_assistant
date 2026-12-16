@@ -16,6 +16,7 @@ import {
   TriangleAlert,
   MessagesSquare,
   SlidersHorizontal,
+  Wrench,
   Pencil,
   Bot,
   Sparkles,
@@ -79,6 +80,8 @@ function App() {
   const [s, set] = useState<State>(),
     [error, fail] = useState(""),
     [busy, wait] = useState("");
+  const [reasoning, think] = useState(false),
+    [cards, tool] = useState(false);
   const [pane, show] = useState(""),
     [project, choose] = useState(""),
     [agent, assign] = useState("architect"),
@@ -111,6 +114,8 @@ function App() {
   }
   function start(pid = project, aid = agent, c?: Chat) {
     if (busy === "chat") return;
+    think(false);
+    tool(false);
     choose(pid);
     assign(aid);
     open(c?.id || "");
@@ -203,8 +208,9 @@ function App() {
     if (!draft.trim() || busy) return;
     post(
       "chat",
-      { prompt: draft, project, agent, chat, model: current },
+      { prompt: draft, project, agent, chat, model: current, reasoning, cards },
       (r) => {
+        tool(false);
         open(r.chats[0].id);
         type("");
         switchTo(current);
@@ -384,8 +390,10 @@ function App() {
                 <div className="answer" key={i}>
                   <small>
                     {agentName} · {m.model} · {m.tokens} tokens
+                    {m.reasoning ? " · Razonamiento ampliado" : ""}
+                    {m.cardTool ? " · Tarjeta generada" : ""}
                   </small>
-                  <Rich text={m.text} />
+                  <Rich answer text={m.text} />
                   {m.sources?.map((f) => (
                     <button key={f} onClick={() => knowledge(f)}>
                       <BookOpen />
@@ -491,6 +499,15 @@ function App() {
                   <span>{current || "Gemini"}</span>
                   <ChevronDown />
                 </button>
+                <button
+                  type="button"
+                  className={cards || reasoning ? "tool active" : "tool"}
+                  aria-label="Herramientas"
+                  title="Herramientas y razonamiento"
+                  onClick={() => dialog("Herramientas")}
+                >
+                  <Wrench />
+                </button>
                 <button id="send" aria-label="Enviar" disabled={!!busy}>
                   <ArrowUp />
                 </button>
@@ -521,6 +538,42 @@ function App() {
       {pane && (
         <Dialog title={pane} wide={pane === "Conocimiento"} close={close}>
           {alert}
+          {pane === "Herramientas" && (
+            <>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={reasoning}
+                  onChange={(e) => think(e.target.checked)}
+                />{" "}
+                Razonamiento ampliado
+              </label>
+              <small>
+                Para modelos Gemini compatibles. Puede aumentar el tiempo y el
+                costo. Se restablece al cambiar de chat.
+              </small>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={cards}
+                  onChange={(e) => tool(e.target.checked)}
+                />{" "}
+                Generar tarjeta de código
+              </label>
+              <small>
+                En el próximo mensaje Gemini podrá llamar a la herramienta de
+                tarjetas en lugar de proponer cambios. HTML y SVG se muestran
+                automáticamente.
+              </small>
+              <button
+                className="primary"
+                style={{ marginTop: 18 }}
+                onClick={close}
+              >
+                Listo
+              </button>
+            </>
+          )}
           {pane === "Configuración" && (
             <Settings s={s} post={post} close={close} />
           )}

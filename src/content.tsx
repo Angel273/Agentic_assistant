@@ -1,11 +1,17 @@
-import { useState, useRef, useEffect, type ReactNode } from "react";
+import { useState, useMemo, useRef, useEffect, type ReactNode } from "react";
 import Markdown from "react-markdown";
 import gfm from "remark-gfm";
-import { Copy, Check, Eye, X, Download } from "lucide-react";
+import { Copy, Check, Maximize2, CodeXml, X, Download } from "lucide-react";
+import hljs from "highlight.js/lib/core";
+import sql from "highlight.js/lib/languages/sql";
+import xml from "highlight.js/lib/languages/xml";
+import { format } from "sql-formatter";
 import DOMPurify from "dompurify";
 import { diffLines } from "diff";
 import type { Message, Project } from "./types";
 
+hljs.registerLanguage("sql", sql);
+hljs.registerLanguage("xml", xml);
 export function Dialog({
   title,
   close,
@@ -43,6 +49,7 @@ export function Dialog({
 
 function Preview({ code }: { code: string }) {
   const html = DOMPurify.sanitize(code, {
+    FORCE_BODY: true,
     USE_PROFILES: { html: true, svg: true },
     FORBID_TAGS: [
       "a",
@@ -55,7 +62,7 @@ function Preview({ code }: { code: string }) {
       "animate",
       "set",
       "foreignObject",
-      "style",
+      "iframe",
       "audio",
       "video",
       "source",
@@ -81,58 +88,126 @@ function Preview({ code }: { code: string }) {
     />
   );
 }
+function detect(text: string) {
+  if (/^\s*(?:select\s+.+?\s+from\s+|with\s+\w+\s+as\s*\()/is.test(text))
+    return "sql";
+  if (/^\s*<svg\b/i.test(text)) return "svg";
+  if (
+    /^\s*<(?:!doctype html|html|div|section|article|style|table|main|body|span)\b/i.test(
+      text,
+    )
+  )
+    return "html";
+  return "";
+}
+
 function Block({ code, lang }: { code: string; lang: string }) {
   const [copied, set] = useState(false),
-    [preview, open] = useState(false);
+    [expanded, expand] = useState(false);
+  const language = lang.toLowerCase() || detect(code);
+  const html = ["html", "html5", "svg"].includes(language);
+  const [preview, show] = useState(html);
+  const formatted = useMemo(() => {
+    if (language === "sql" && !code.includes("\n") && code.length < 20000) {
+      try {
+        return format(code, {
+          keywordCase: "preserve",
+          linesBetweenQueries: 1,
+        });
+      } catch {
+        return code;
+      }
+    }
+    return code;
+  }, [code, language]);
+  const colored = useMemo(() => {
+    const syntax = html ? "xml" : language === "dax" ? "sql" : language;
+    if (formatted.length > 60000 || !hljs.getLanguage(syntax)) return null;
+    return hljs.highlight(formatted, { language: syntax, ignoreIllegals: true })
+      .value;
+  }, [formatted, language, html]);
   async function copy() {
     try {
-      await navigator.clipboard.writeText(code);
+      await navigator.clipboard.writeText(formatted);
       set(true);
-      setTimeout(() => set(false), 1800);
+      setTimeout(() => set(false), 1600);
     } catch {
-      window.prompt("Copia el código", code);
+      window.prompt("Copia el código", formatted);
     }
   }
-  const html = ["html", "svg"].includes(lang.toLowerCase());
-  return (
-    <div className="block">
+  const title = language.toUpperCase() || "Código";
+  const content = (
+    <div className="block artifact">
       <div className="row">
-        <b>{lang || "Código"}</b>
-        <div className="end" />
+        <CodeXml />
+        <b>{title}</b>
         {html && (
-          <button onClick={() => open(true)}>
-            <Eye />
-            Vista previa
-          </button>
+          <div className="tabs">
+            <button aria-pressed={preview} onClick={() => show(true)}>
+              Vista previa
+            </button>
+            <button aria-pressed={!preview} onClick={() => show(false)}>
+              Código
+            </button>
+          </div>
         )}
-        <button aria-label="Copiar código" onClick={copy}>
+        <div className="end" />
+        <button title="Copiar código" aria-label="Copiar código" onClick={copy}>
           {copied ? <Check /> : <Copy />}
         </button>
+        <a
+          title="Descargar código"
+          aria-label="Descargar código"
+          download={
+            "lumen." +
+            (html ? "txt" : language.replace(/[^a-z0-9]/g, "") || "txt")
+          }
+          href={
+            "data:text/plain;charset=utf-8," + encodeURIComponent(formatted)
+          }
+        >
+          <Download />
+        </a>
+        {!expanded && (
+          <button
+            aria-label="Ampliar tarjeta"
+            title="Ampliar tarjeta"
+            onClick={() => expand(true)}
+          >
+            <Maximize2 />
+          </button>
+        )}
       </div>
-      <pre>
-        <code>{code}</code>
-      </pre>
-      {preview && (
-        <Dialog title="Vista previa estática" wide close={() => open(false)}>
-          <Preview code={code} />
-          <div className="row">
-            <button onClick={copy}>
-              {copied ? <Check /> : <Copy />}Copiar
-            </button>
-            <a
-              download={"componente." + lang}
-              href={"data:text/plain;charset=utf-8," + encodeURIComponent(code)}
-            >
-              <Download />
-              Descargar
-            </a>
-          </div>
-        </Dialog>
+      {preview ? (
+        <Preview code={code} />
+      ) : (
+        <pre>
+          {colored ? (
+            <code dangerouslySetInnerHTML={{ __html: colored }} />
+          ) : (
+            <code>{formatted}</code>
+          )}
+        </pre>
       )}
     </div>
   );
+  return expanded ? (
+    <Dialog title={title} wide close={() => expand(false)}>
+      {content}
+    </Dialog>
+  ) : (
+    content
+  );
 }
-export function Rich({ text }: { text: string }) {
+export function Rich({
+  text,
+  answer = false,
+}: {
+  text: string;
+  answer?: boolean;
+}) {
+  const raw = answer && !text.includes("```") ? detect(text) : "";
+  if (raw) return <Block lang={raw} code={text.trim()} />;
   return (
     <div className="rich">
       <Markdown

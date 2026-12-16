@@ -73,10 +73,11 @@ try {
   await send("cambiar");
   await p.locator(".answer").nth(1).waitFor();
   await btn("Vista previa");
-  const frame = p.frameLocator("iframe");
+  const frame = p.frameLocator("iframe").first();
   await frame.getByText("Indicador").waitFor();
   assert.equal(await frame.locator("script").count(), 0);
-  await btn("Cerrar");
+  await btn("Código");
+  await btn("Vista previa");
   await btn("Chat general");
   await p.getByText("Modo no estricto", { exact: false }).waitFor();
   await send("genera una consulta SQL aleatoria");
@@ -87,6 +88,21 @@ try {
   await p.locator(".warning").waitFor();
   await p.locator(".meter").filter({ hasText: "234 /" }).waitFor();
 
+  await p.locator(".hljs-keyword").first().waitFor();
+  await p.locator("#model").click();
+  p.once("dialog", (d) => d.accept());
+  await p.getByText("gemini-2.5-flash-lite", { exact: false }).last().click();
+  await btn("Herramientas");
+  await p.getByLabel("Razonamiento ampliado").check();
+  await p.getByLabel("Generar tarjeta de código").check();
+  await btn("Listo");
+  await send("Crea una tarjeta KPI");
+  await frame.getByText("Ventas").waitFor();
+  assert.equal(
+    await frame.locator(".kpi").evaluate((e) => getComputedStyle(e).color),
+    "rgb(0, 0, 255)",
+  );
+  assert.equal(await p.getByText("hidden", { exact: true }).count(), 0);
   await p.waitForTimeout(300);
   await p.screenshot({ path: "/tmp/lumen.jpg" });
   await p.setViewportSize({ width: 390, height: 844 });

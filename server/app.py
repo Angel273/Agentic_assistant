@@ -393,6 +393,8 @@ class Context(BaseModel):
 
 
 class Message(Context):
+    reasoning: bool = False
+    cards: bool = False
     prompt: str = Field(max_length=50000, min_length=1)
 
 
@@ -452,7 +454,7 @@ async def chat(body: Message, row: Row):
     s = row["state"]
     require(body.prompt.strip(), "Escribe una consulta.")
     a, p, c, files, team = resolve_context(s, body)
-    answer, proposal, inputs, total = await gemini.generate(
+    answer, proposal, inputs, total, used = await gemini.generate(
         token,
         body.model,
         s["models"][body.model],
@@ -462,6 +464,8 @@ async def chat(body: Message, row: Row):
         c["messages"],
         body.prompt,
         team,
+        body.reasoning,
+        body.cards,
     )
     msg = {
         "role": "model",
@@ -469,6 +473,8 @@ async def chat(body: Message, row: Row):
         "model": body.model,
         "tokens": total,
         "inputTokens": inputs,
+        "reasoning": body.reasoning,
+        "cardTool": used,
         "date": now(),
         "sources": [f for f in files if f in answer],
     }

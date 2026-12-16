@@ -34,6 +34,8 @@ export type Message = {
   status?: string;
   sources?: string[];
   tokens?: number;
+  reasoning?: boolean;
+  cardTool?: boolean;
   inputTokens?: number;
 };
 export type Chat = {
