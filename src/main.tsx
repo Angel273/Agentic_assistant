@@ -1,3 +1,4 @@
+import { ChatCost, TurnCost } from "./cost";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -394,6 +395,7 @@ function App() {
                     {m.cardTool ? " · Tarjeta generada" : ""}
                   </small>
                   <Rich answer text={m.text} />
+                  <TurnCost message={m} />
                   {m.sources?.map((f) => (
                     <button key={f} onClick={() => knowledge(f)}>
                       <BookOpen />
@@ -431,6 +433,7 @@ function App() {
                   Modo no estricto · Sin fuentes del proyecto
                 </div>
               )}
+              {active && <ChatCost messages={active.messages} />}
               <Meter
                 key={[chat, current, s.rev].join("/")}
                 chat={chat}

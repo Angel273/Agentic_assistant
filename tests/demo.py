@@ -94,6 +94,7 @@ async def fake(key, route, body=None, params=None):
     if prompt == "cambiar":
         assert "gemini-pro" in route and len(body["contents"]) == 3
     return {
+        "modelVersion": "gemini-2.5-flash-lite",
         "usageMetadata": {"promptTokenCount": 123, "totalTokenCount": 178},
         "candidates": [
             {

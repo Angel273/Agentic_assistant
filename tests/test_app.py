@@ -134,3 +134,34 @@ def test_permissions():
     assert not s["agents"][-1]["create"]
     with pytest.raises(HTTPException):
         d.apply(s, p, parent, a.model_copy(update={"name": "D"}))
+
+
+def test_costs():
+    from server.pricing import estimate
+
+    msg = {
+        "model": "gemini-flash-lite-latest",
+        "version": "gemini-2.5-flash-lite",
+        "tokens": 1500,
+        "inputTokens": 1000,
+        "cached": 200,
+        "thinking": 120,
+    }
+    cost = estimate(msg, {})
+    assert cost["input"] == pytest.approx(0.000082)
+    assert cost["output"] == pytest.approx(0.0002)
+    assert estimate(
+        {
+            **msg,
+            "version": "gemini-3.1-pro-preview",
+            "inputTokens": 200001,
+            "tokens": 200011,
+        },
+        {},
+    )["rates"] == (4, 18, 0.4)
+    assert estimate({"model": "gemini-flash-lite-latest", "tokens": 12}, {}) is None
+    assert estimate({**msg, "version": "unknown"}, {}) is None
+    assert (
+        estimate({**msg, "version": "unknown"}, {msg["model"]: [1, 2]})["source"]
+        == "Tarifa manual"
+    )

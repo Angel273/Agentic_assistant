@@ -89,6 +89,9 @@ try {
   await p.locator(".meter").filter({ hasText: "234 /" }).waitFor();
 
   await p.locator(".hljs-keyword").first().waitFor();
+  assert.match(await p.locator(".chatCost").innerText(), /0\.000034/);
+  await p.locator(".cost summary").click();
+  assert.match(await p.locator(".cost").innerText(), /gemini-2.5-flash-lite/);
   await p.locator("#model").click();
   p.once("dialog", (d) => d.accept());
   await p.getByText("gemini-2.5-flash-lite", { exact: false }).last().click();

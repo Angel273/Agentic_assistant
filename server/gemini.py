@@ -259,6 +259,11 @@ async def generate(
             usage.get("promptTokenCount", inputs),
             usage.get("totalTokenCount", 0),
             used,
+            {
+                "version": data.get("modelVersion") or model,
+                "cached": usage.get("cachedContentTokenCount") or 0,
+                "thinking": usage.get("thoughtsTokenCount") or 0,
+            },
         )
     except (KeyError, IndexError, TypeError, ValueError):
         raise HTTPException(

@@ -27,7 +27,7 @@ from sqlalchemy import (
     select,
 )
 
-from . import gemini
+from . import gemini, pricing
 from .domain import (
     MEMORY,
     ROOT,
@@ -149,6 +149,11 @@ def save(row, **changes):
 
 
 def public(row):
+    state = row["state"]
+    for chat in state["chats"]:
+        for message in chat["messages"]:
+            if message["role"] == "model" and not message.get("cost"):
+                message["cost"] = pricing.estimate(message, state.get("rates", {}))
     return {
         **row["state"],
         "user": row["user"],
@@ -454,7 +459,7 @@ async def chat(body: Message, row: Row):
     s = row["state"]
     require(body.prompt.strip(), "Escribe una consulta.")
     a, p, c, files, team = resolve_context(s, body)
-    answer, proposal, inputs, total, used = await gemini.generate(
+    answer, proposal, inputs, total, used, billing = await gemini.generate(
         token,
         body.model,
         s["models"][body.model],
@@ -478,6 +483,8 @@ async def chat(body: Message, row: Row):
         "date": now(),
         "sources": [f for f in files if f in answer],
     }
+    msg.update(billing)
+    msg["cost"] = pricing.estimate(msg, s.get("rates", {}))
     if proposal:
         msg.update(
             proposal=proposal.model_dump(),

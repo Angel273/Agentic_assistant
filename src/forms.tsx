@@ -146,7 +146,10 @@ export function Settings({
               </button>
             </div>
           </label>
-          <small>Tarifas opcionales en USD por millón de tokens</small>
+          <small>
+            Tarifas de respaldo para modelos sin precio publicado, en USD por
+            millón
+          </small>
           <div key={model} className="row">
             {["Entrada", "Salida"].map((v, i) => (
               <label key={v}>
@@ -175,7 +178,7 @@ export function Settings({
             </p>
             {rates && (
               <small>
-                Estimado con tarifa actual · USD{" "}
+                Simulación con tarifa manual · USD{" "}
                 {((rates[0] * u.input + rates[1] * u.output) / 1e6).toFixed(5)}
               </small>
             )}

@@ -34,6 +34,17 @@ export type Message = {
   status?: string;
   sources?: string[];
   tokens?: number;
+  version?: string;
+  thinking?: number;
+  cost?: {
+    model: string;
+    source: string;
+    input: number;
+    output: number;
+    outputTokens: number;
+    cached: number;
+    rates: number[];
+  } | null;
   reasoning?: boolean;
   cardTool?: boolean;
   inputTokens?: number;

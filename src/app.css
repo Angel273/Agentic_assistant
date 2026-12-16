@@ -494,3 +494,82 @@ dialog .artifact pre {
     padding: 10px;
   }
 }
+.cost,
+.chatCost {
+  color: var(--muted);
+  font-size: 12px;
+}
+.cost {
+  margin: 10px 0 5px;
+  line-height: 1.6;
+}
+.cost summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  cursor: pointer;
+  list-style: none;
+}
+.cost summary::-webkit-details-marker {
+  display: none;
+}
+.cost summary svg {
+  width: 14px;
+  height: 14px;
+  margin-left: -9px;
+}
+.cost[open] summary svg {
+  transform: rotate(180deg);
+}
+.cost b,
+.chatCost b {
+  color: var(--soft);
+  font-weight: 550;
+}
+.cost > div {
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--side);
+}
+.cost p {
+  margin: 5px 0;
+}
+.cost a {
+  color: #639fff;
+}
+.chatCost {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.chatCost + .meter {
+  margin-left: 6px;
+}
+.contextRow:has(.chatCost) {
+  padding-inline: 0;
+  column-gap: 5px;
+}
+.contextRow:has(.chatCost) .meter progress {
+  width: 38px;
+}
+.contextRow:has(.chatCost) .warning {
+  font-size: 11px;
+  padding-inline: 6px;
+}
+@media (max-width: 760px) {
+  .chatCost,
+  .cost {
+    font-size: 11px;
+  }
+  .chatCost + .meter {
+    margin-left: auto;
+  }
+  .chatCost {
+    margin-left: 0;
+  }
+  .contextRow:has(.chatCost) .warning {
+    margin-right: auto;
+  }
+}

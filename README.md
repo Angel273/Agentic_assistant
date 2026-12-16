@@ -73,3 +73,9 @@ El medidor consulta `countTokens` de Gemini al abrir un chat con historial, al c
 Los bloques SQL se muestran en tarjetas con resaltado. Las consultas SQL simples de una sola línea se formatean para facilitar su lectura. HTML y SVG se renderizan en un iframe aislado con CSS, sin scripts ni conexiones externas. Podés alternar entre vista y código, ampliar, copiar o descargar como texto. La vista no evalúa DAX ni reproduce las restricciones particulares de cada visual de Power BI.
 
 La llave junto al selector de modelo abre **Herramientas**. El razonamiento ampliado solicita un presupuesto de 4096 tokens en Gemini 2.5 o nivel alto en Gemini 3. Los alias latest pueden variar de capacidades. Google puede cobrar tokens adicionales. La opción de tarjeta ofrece a Gemini la función local `mostrar_tarjeta` para el próximo turno. Ese turno admite texto y tarjetas, sin modificar archivos ni agentes. La tarjeta solo presenta código. No requiere razonamiento ampliado.
+
+## Costos estimados en USD
+
+Debajo de la respuesta, desplegá el importe para consultar los tokens y la tarifa por millón. La pregunta incluye el contexto enviado y se descuenta la caché reportada. La salida incluye razonamiento. El total del chat suma importes sin redondear de los turnos guardados, aunque cambie el modelo. Los turnos sin desglose o tarifa quedan fuera del subtotal, que se marca como parcial.
+
+El catálogo de texto estándar de pago en `server/pricing.py` se mantiene manualmente a partir de [precios de Google](https://ai.google.dev/gemini-api/docs/pricing) y [notas de cambios](https://ai.google.dev/gemini-api/docs/changelog). Se guarda la tarifa de cada respuesta nueva. Para el historial sin versión se indica si se usó una referencia para el alias. La estimación no incluye impuestos, créditos, cuotas gratuitas ni solicitudes fallidas. La factura de Google es la referencia definitiva.
