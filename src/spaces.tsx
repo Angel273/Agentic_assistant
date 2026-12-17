@@ -123,7 +123,8 @@ export function ScopeForm({
       ) : (
         <label>
           Plantilla
-          <select name="template" key={aid}>
+          <select name="template" defaultValue="" key={aid}>
+            <option value="Operativo">Operativo · 7 carpetas de trabajo</option>
             <option value="">Proyecto vacío</option>
             {[
               "Business Intelligence",

@@ -1,0 +1,170 @@
+.branches,
+.board {
+  --accent: #639cff;
+}
+#lists .branch {
+  display: flex;
+  align-items: center;
+  border-radius: 9px;
+  margin-bottom: 2px;
+}
+#lists .branch:hover,
+.branch.selected {
+  background: var(--hover);
+}
+.branch button:first-child {
+  flex: 1;
+  min-width: 0;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 550;
+  padding: 9px 3px;
+}
+.branch button:last-child:not(:first-child) {
+  padding: 7px;
+  color: var(--muted);
+}
+.branch svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.branch .unfold {
+  transform: rotate(90deg);
+}
+.limb {
+  border-left: 1px solid var(--line);
+  padding-left: 6px;
+  margin-left: 10px;
+}
+#lists .thread button:first-child {
+  font-size: 12px;
+  font-weight: 430;
+  color: var(--muted);
+}
+#lists .selected button:first-child {
+  color: var(--accent);
+}
+#lists .thread svg {
+  height: 14px;
+}
+.sources {
+  margin: 8px 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.sources summary,
+.board summary {
+  cursor: pointer;
+  padding: 8px 0;
+}
+.sources small {
+  display: block;
+  padding: 5px;
+}
+.board,
+.controls {
+  display: grid;
+  gap: 14px;
+  overflow-wrap: anywhere;
+}
+.board > *,
+.boardTop > * {
+  min-width: 0;
+}
+dialog.wide:has(.board) {
+  width: min(650px, 95vw);
+  padding: 24px;
+  max-height: 88dvh;
+}
+.board small,
+.board summary {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.board p {
+  white-space: pre-wrap;
+  line-height: 1.55;
+  margin: 8px 0;
+}
+.boardTop,
+.switcher {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.boardTop button,
+.switcher button {
+  width: auto;
+  gap: 5px;
+  font-size: 13px;
+}
+.switcher {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 10px;
+}
+.switcher .selected {
+  background: #387af025;
+  color: var(--accent);
+}
+.boardTop h3,
+.boardTop b:first-child {
+  margin: 0 auto 0 0;
+}
+.boardTop h3 {
+  font-size: 19px;
+}
+.board .event,
+.progressBox {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  padding: 15px;
+}
+.board progress {
+  width: 100%;
+  height: 10px;
+  margin-top: 14px;
+  accent-color: #4387ff;
+}
+.board label,
+.controls label {
+  display: block;
+  margin: 6px 0;
+}
+.board label :is(select, input, textarea),
+.controls select {
+  display: block;
+  width: 100%;
+  margin-top: 7px;
+  background: var(--bg);
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  padding: 10px;
+}
+.board textarea {
+  resize: vertical;
+  line-height: 1.5;
+}
+.board .primary {
+  margin-top: 12px;
+}
+@media (max-width: 930px) {
+  .trackLabel {
+    display: none;
+  }
+  main header {
+    gap: 1px;
+  }
+  main header button {
+    padding: 6px;
+  }
+  main header #project {
+    min-width: 0;
+  }
+}
+.sideChat .trackLabel {
+  display: none;
+}

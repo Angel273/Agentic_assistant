@@ -35,6 +35,16 @@ El volumen conserva los datos al recrear el contenedor.
 4. Importa carpetas o archivos UTF-8 con extensiones .md, .sql, .dax, .html, .css o .json. Revisa antes de reemplazar rutas existentes. El ZIP exporta los archivos vigentes del espacio, sin conversaciones, agentes ni versiones previas.
 5. Abre el chat con el Arquitecto o un especialista. Puedes pedirle que proponga un agente, organice la documentación o escriba un archivo. Usa **Finalizar y proponer memoria** para pedir un resumen. Solo se aplica tras aprobarlo. Verifica el código y las vistas previas estáticas en el entorno real de destino.
 
+## Cuentas, chats y seguimiento
+
+- Abre una cuenta o proyecto con el botón **+** de su fila. La flecha despliega sus conversaciones. En el menú de cada conversación puedes cambiar el título, fijarla o archivarla. Para evitar reenviar el contexto original en otro destino, los traslados son de solo lectura y se limitan a chats de Lumen sin propuestas pendientes dentro de la misma cuenta.
+- **Lumen** utiliza por defecto el perfil automático. Los perfiles técnicos reutilizan los permisos del asistente principal. Los agentes personalizados con restricciones de carpeta siguen disponibles. Un cambio de perfil inicia una conversación.
+- En **Metodología** publica reglas globales y una lista de pasos. Cada proyecto nuevo adopta la última versión. Los proyectos anteriores pueden adoptar una versión más nueva desde **Seguimiento**. Se conservan sus tareas existentes. Los pasos nuevos se comparan por título original. El chat general permanece aislado.
+- Usa la plantilla **Operativo** para crear las carpetas de requerimientos, aprobaciones, comunicaciones, desarrollo, validaciones, entregables y seguimiento. El registro de correos es manual. La aplicación no accede a tu bandeja de entrada.
+- En **Seguimiento** registra tareas, decisiones, riesgos, hechos, reglas, excepciones, aprobaciones, comunicaciones y cambios. Las tareas completas sobre el total de tareas determinan el avance. Una referencia de evidencia es declarativa y no comprueba la autenticidad del documento. La bitácora registra las modificaciones desde esta versión. Se guarda con los datos del espacio y no se incluye en el ZIP de archivos.
+- El chat de Lumen en una cuenta recibe pendientes y riesgos abiertos y aprobaciones de sus proyectos no archivados. Los agentes con ámbito de subcarpeta no reciben los registros del espacio. Las propuestas del modelo solo se guardan al aprobarlas. La lista de fuentes muestra el contexto suministrado, sin garantizar que el modelo haya citado cada documento.
+- La búsqueda híbrida se activa en **Herramientas** para el chat actual. Usa Gemini Embedding 001 con hasta 60 archivos automáticos autorizados, limita el texto de cada vector a 1500 caracteres y combina similitud coseno con términos compartidos para elegir hasta seis archivos completos. Los vectores no persisten. Requiere disponibilidad del modelo en la cuenta de Google y su costo adicional queda fuera del contador. Si el proveedor rechaza el pedido, desactiva la opción para continuar con la búsqueda por palabras.
+
 ## Límites y privacidad
 
 - Los agentes pueden ser personales, de cuenta o de proyecto. Los especialistas de carpeta pueden recibir también la memoria y descripción del proyecto y los AGENTS.md superiores. El chat general queda fuera de las memorias.

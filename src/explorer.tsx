@@ -625,6 +625,12 @@ export function Explorer({
               Nuevo proyecto
             </button>
             <h2>Accesos del espacio</h2>
+            {p.kind !== "global" && (
+              <button onClick={() => menu("Seguimiento")}>
+                <BookOpen />
+                Seguimiento
+              </button>
+            )}
             {["Favoritos", "Recientes", "Papelera"].map((v, i) => (
               <button
                 key={v}

@@ -24,6 +24,13 @@ const btn = (name) =>
   p.getByRole("button", { name, exact: true }).first().click();
 const fill = (name, value) => p.locator('[name="' + name + '"]').fill(value);
 const errors = [];
+p.on("response", (r) => {
+  if (
+    r.status() >= 400 &&
+    !(r.status() === 409 && r.url().endsWith("/api/context"))
+  )
+    errors.push(r.url());
+});
 p.on("pageerror", (e) => errors.push(e.message));
 p.on("console", (m) => {
   if (m.type() === "error") console.log(m.text().slice(0, 200));
@@ -39,6 +46,11 @@ try {
   await fill("key", "fake-token");
   await btn("Conectar Gemini");
   await btn("Guardar");
+  await btn("Metodología");
+  await fill("text", "Reglas vigentes");
+  await fill("steps", "Validar alcance\nPreparar entrega");
+  p.once("dialog", (d) => d.accept());
+  await btn("Publicar v1");
   await btn("Nueva cuenta");
   await fill("name", "Empresa");
   await p.locator("dialog form .primary").click();
@@ -48,6 +60,20 @@ try {
   await fill("content", "Análisis de encuestas");
   await p.locator("dialog form .primary").click();
   await p.locator("#project").filter({ hasText: "Proyecto" }).waitFor();
+  await btn("Seguimiento");
+  await p.getByText("0 de 2 tareas completadas").waitFor();
+  await btn("Completar");
+  await p.getByText("1 de 2 tareas completadas").waitFor();
+  await btn("Añadir");
+  await p.locator("select[name=kind]").selectOption("Aprobación");
+  await fill("text", "Revisión de finanzas");
+  await btn("Guardar registro");
+  await p.getByText("Reportada · Sin evidencia").waitFor();
+  await btn("Bitácora");
+  await p.getByText(/Aprobación · Revisión de finanzas/).waitFor();
+  await btn("Resumen");
+  await p.screenshot({ path: "/tmp/board.jpg" });
+  await btn("Cerrar");
   await btn("Explorador");
   await fs.mkdir(tmp + "/sql");
   for (const file of [
@@ -98,8 +124,30 @@ try {
     await p.locator("#composer textarea").fill(text);
     await btn("Enviar");
   }
+  await send("Anotar acuerdo");
+  await btn("Aprobar y guardar");
+  await p
+    .locator(".review")
+    .getByText(/Aprobado/)
+    .waitFor();
+  await btn("Seguimiento");
+  await btn("Registros");
+  await p.locator(".event").getByText("Acuerdo registrado").waitFor();
+  await btn("Editar");
+  await fill("text", "Acuerdo revisado");
+  await btn("Guardar registro");
+  await p.locator(".event").getByText("Acuerdo revisado").waitFor();
+  await btn("Cerrar");
+  await btn("Nuevo chat");
   await send("crear Ventas");
   await btn("Aprobar y guardar");
+  await btn("Opciones de crear Ventas");
+  await fill("title", "Equipo de ventas");
+  await btn("Guardar título");
+  await p.locator(".thread").getByText("Equipo de ventas").waitFor();
+  await btn("Opciones de Equipo de ventas");
+  await btn("Fijar");
+  await p.locator(".thread .lucide-pin").waitFor();
   await btn("Ventas");
   await send("crear Ayudante");
   await btn("Aprobar y guardar");
@@ -151,6 +199,18 @@ try {
   await p.waitForTimeout(400);
   await p.screenshot({ path: "/tmp/lumen-phone.jpg" });
   assert.ok(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
+  await btn("Mostrar menú");
+  await btn("Equipo de ventas");
+  await p.locator(".answer").first().waitFor();
+  assert.ok(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
+  await btn("Seguimiento");
+  await p.getByText("1 de 2 tareas completadas").waitFor();
+  assert.ok(
+    await p
+      .locator("dialog")
+      .evaluate((d) => d.scrollWidth <= d.clientWidth + 1),
+  );
+  await btn("Cerrar");
   await btn("Mostrar menú");
   await btn("Configuración");
   await btn("Cerrar sesión · analista");

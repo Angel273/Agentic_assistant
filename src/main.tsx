@@ -1,3 +1,5 @@
+import { Tree, ChatEdit, Methods, Board } from "./work";
+import { ListChecks, NotebookTabs } from "lucide-react";
 import { ChatCost, TurnCost } from "./cost";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -48,9 +50,10 @@ function Wave() {
 }
 const quick = [
   {
-    icon: Bot,
-    name: "Crear agente",
-    prompt: "Ayúdame a crear un agente para ",
+    icon: ListChecks,
+    name: "Próximos pasos",
+    prompt:
+      "Revisa los pendientes, riesgos y aprobaciones registrados. ¿Qué debería hacer primero y por qué?",
   },
   {
     icon: Database,
@@ -79,6 +82,10 @@ function Badge({ a }: { a: Agent }) {
 }
 
 function App() {
+  const [managed, manage] = useState<Chat>(),
+    [profile, focusProfile] = useState("Automático"),
+    [semantic, rank] = useState(false),
+    [scope, filterScope] = useState("");
   const [s, set] = useState<State>(),
     [error, fail] = useState(""),
     [busy, wait] = useState("");
@@ -105,7 +112,13 @@ function App() {
       s?.spaces?.find((x) => x.id === project);
   const selected = s?.agents?.find((x) => x.id === agent) ?? s?.agents?.[0];
   const general = agent === "general";
-  const agentName = general ? "Chat general" : selected?.name;
+  const agentName = general
+    ? "Chat general"
+    : agent === "architect"
+      ? profile === "Automático"
+        ? "Lumen"
+        : profile
+      : selected?.name;
   const current = model || selected?.model || s?.model || "";
   const agents =
     s?.agents?.filter(
@@ -124,6 +137,8 @@ function App() {
     if (busy === "chat") return;
     if (!pid || c) explore(false);
     else if (exploring && pid === project) split(true);
+    focusProfile(c?.profile || "Automático");
+    rank(false);
     think(false);
     tool(false);
     choose(pid);
@@ -230,12 +245,23 @@ function App() {
   }
   const mention = draft.match(/(?:^|\s)@([^@\[\]\n]*)$/)?.[1];
   function send() {
+    if (active?.origin) return;
     if (!s?.configured) return dialog("Configuración");
     if (!s.models[current]) return dialog("Modelo");
     if (!draft.trim() || busy) return;
     post(
       "chat",
-      { prompt: draft, project, agent, chat, model: current, reasoning, cards },
+      {
+        prompt: draft,
+        project,
+        agent,
+        chat,
+        model: current,
+        reasoning,
+        cards,
+        profile,
+        semantic,
+      },
       (r) => {
         tool(false);
         open(r.chats[0].id);
@@ -269,7 +295,10 @@ function App() {
           </button>
         </header>
         <nav>
-          <button className="primary" onClick={() => start()}>
+          <button
+            className="primary"
+            onClick={() => start(project, general ? "general" : "architect")}
+          >
             <SquarePen />
             Nuevo chat
           </button>
@@ -283,11 +312,16 @@ function App() {
           <button
             onClick={() => {
               search("");
+              filterScope("");
               dialog("Buscar chats");
             }}
           >
             <Search />
             Buscar chats<kbd>Ctrl K</kbd>
+          </button>
+          <button onClick={() => dialog("Metodología")}>
+            <NotebookTabs />
+            Metodología
           </button>
           <button onClick={() => knowledge()}>
             <BookOpen />
@@ -304,36 +338,16 @@ function App() {
               <Plus />
             </button>
           </h2>
-          {s.spaces
-            .filter((i) => i.kind === "account")
-            .map((i) => (
-              <details
-                key={i.id}
-                open={p?.account === i.id || p === i || s.spaces.length === 2}
-              >
-                <summary>
-                  <span style={{ color: i.color }}>●</span> {i.name}
-                </summary>
-                <button onClick={() => start(i.id, "architect")}>
-                  <BookOpen />
-                  Memoria de cuenta
-                </button>
-                {s.projects
-                  .filter(
-                    (pr) => pr.account === i.id && pr.status !== "Archivado",
-                  )
-                  .map((pr) => (
-                    <button
-                      key={pr.id}
-                      className={pr === p ? "selected" : ""}
-                      onClick={() => start(pr.id, "architect")}
-                    >
-                      <Folder />
-                      <span>{pr.name}</span>
-                    </button>
-                  ))}
-              </details>
-            ))}
+          <Tree
+            s={s}
+            p={p}
+            active={active}
+            start={start}
+            manage={(c) => {
+              manage(c);
+              dialog("Opciones de chat");
+            }}
+          />
           <button onClick={() => dialog("Nuevo proyecto")}>
             <FolderPlus />
             Nuevo proyecto
@@ -347,16 +361,18 @@ function App() {
               <SlidersHorizontal />
             </button>
           </h2>
-          {agents.map((a) => (
-            <button
-              key={a.id}
-              onClick={() => start(project, a.id)}
-              className={a.id === agent ? "selected" : ""}
-            >
-              <Badge a={a} />
-              <span>{a.name}</span>
-            </button>
-          ))}
+          {agents
+            .filter((a) => a.id !== "architect")
+            .map((a) => (
+              <button
+                key={a.id}
+                onClick={() => start(project, a.id)}
+                className={a.id === agent ? "selected" : ""}
+              >
+                <Badge a={a} />
+                <span>{a.name}</span>
+              </button>
+            ))}
           {p && (
             <button
               onClick={() => {
@@ -368,8 +384,6 @@ function App() {
               Nuevo agente
             </button>
           )}
-          {s.chats.length > 0 && <h2>Chats recientes</h2>}
-          {list(s.chats.slice(0, 25))}
         </div>
         <footer>
           <button onClick={() => dialog("Configuración")}>
@@ -442,7 +456,17 @@ function App() {
             </span>
             <ChevronDown />
           </button>
-          {active && p && selected?.write && (
+          {p && p.kind !== "global" && (
+            <button
+              title="Seguimiento"
+              aria-label="Seguimiento"
+              onClick={() => dialog("Seguimiento")}
+            >
+              <ListChecks />
+              <span className="trackLabel">Seguimiento</span>
+            </button>
+          )}
+          {active && !active.origin && p && selected?.write && (
             <button
               title="Finalizar y proponer memoria"
               aria-label="Finalizar y proponer memoria"
@@ -514,12 +538,24 @@ function App() {
                   </small>
                   <Rich answer text={m.text} />
                   <TurnCost message={m} />
-                  {m.sources?.map((f) => (
-                    <button key={f} onClick={() => knowledge(f)}>
-                      <BookOpen />
-                      {f}
-                    </button>
-                  ))}
+                  {!!m.sources?.length && (
+                    <details className="sources">
+                      <summary>
+                        {m.sources.length} fuentes en contexto{" "}
+                        {m.semantic ? " · Búsqueda híbrida" : ""}
+                      </summary>
+                      {m.sources.map((f) =>
+                        references[f] && !active.origin ? (
+                          <button key={f} onClick={() => knowledge(f)}>
+                            <BookOpen />
+                            {f}
+                          </button>
+                        ) : (
+                          <small key={f}>{f}</small>
+                        ),
+                      )}
+                    </details>
+                  )}
                   {m.proposal && (
                     <Review
                       m={m}
@@ -544,130 +580,141 @@ function App() {
           </div>
           <div id="bottom">
             {!pane && alert}
-            <div className="contextRow">
-              {general && (
-                <div className="warning" role="status">
-                  <TriangleAlert />
-                  Modo no estricto · Sin fuentes del proyecto
+            {active?.origin ? (
+              <button
+                className="history"
+                onClick={() => start(project, "architect")}
+              >
+                Solo lectura · {active.origin} · Iniciar otro chat
+              </button>
+            ) : (
+              <>
+                <div className="contextRow">
+                  {general && (
+                    <div className="warning" role="status">
+                      <TriangleAlert />
+                      Modo no estricto · Sin fuentes del proyecto
+                    </div>
+                  )}
+                  {active && <ChatCost messages={active.messages} />}
+                  <Meter
+                    key={[chat, current, s.rev].join("/")}
+                    chat={chat}
+                    project={project}
+                    agent={agent}
+                    model={current}
+                    revision={s.rev}
+                    limit={s.models[current]?.input}
+                    previous={active?.messages.at(-1)?.inputTokens}
+                  />
                 </div>
-              )}
-              {active && <ChatCost messages={active.messages} />}
-              <Meter
-                key={[chat, current, s.rev].join("/")}
-                chat={chat}
-                project={project}
-                agent={agent}
-                model={current}
-                revision={s.rev}
-                limit={s.models[current]?.input}
-                previous={active?.messages.at(-1)?.inputTokens}
-              />
-            </div>
-            <form
-              id="composer"
-              onSubmit={(e) => {
-                e.preventDefault();
-                send();
-              }}
-            >
-              {mention !== undefined && p && (
-                <div className="mentions">
-                  {Object.keys(references)
-                    .filter((f) =>
-                      f.toLowerCase().includes(mention.toLowerCase()),
-                    )
-                    .slice(0, 20)
-                    .map((f) => (
-                      <button
-                        type="button"
-                        key={f}
-                        onClick={() => {
-                          type(
-                            draft.slice(0, draft.lastIndexOf("@")) +
-                              "@[" +
-                              f +
-                              "] ",
-                          );
-                          input.current?.focus();
-                        }}
-                      >
-                        {f}
-                      </button>
-                    ))}
-                </div>
-              )}
-              <textarea
-                ref={input}
-                rows={1}
-                aria-label="Mensaje"
-                maxLength={50000}
-                value={busy === "chat" ? "" : draft}
-                disabled={busy === "chat"}
-                placeholder="Escribe tu consulta..."
-                onChange={(e) => type(e.target.value)}
-                onKeyDown={(e) => {
-                  if (
-                    e.key === "Enter" &&
-                    !e.shiftKey &&
-                    !e.nativeEvent.isComposing
-                  ) {
+                <form
+                  id="composer"
+                  onSubmit={(e) => {
                     e.preventDefault();
                     send();
-                  }
-                }}
-              />
-              <div className="row">
-                {!general && (
-                  <button
-                    type="button"
-                    className="box"
-                    aria-label="Añadir conocimiento"
-                    onClick={() => knowledge()}
-                  >
-                    <Plus />
-                  </button>
-                )}
-                <button
-                  type="button"
-                  id="agent"
-                  onClick={() => dialog("Agentes")}
+                  }}
                 >
-                  <Sparkles />
-                  <span>{agentName}</span>
-                  <ChevronDown />
-                </button>
-                <button
-                  type="button"
-                  id="model"
-                  onClick={() =>
-                    dialog(s.configured ? "Modelo" : "Configuración")
-                  }
-                >
-                  <span>{current || "Gemini"}</span>
-                  <ChevronDown />
-                </button>
-                <button
-                  type="button"
-                  className={cards || reasoning ? "tool active" : "tool"}
-                  aria-label="Herramientas"
-                  title="Herramientas y razonamiento"
-                  onClick={() => dialog("Herramientas")}
-                >
-                  <Wrench />
-                </button>
-                <button id="send" aria-label="Enviar" disabled={!!busy}>
-                  <ArrowUp />
-                </button>
-              </div>
-            </form>
+                  {mention !== undefined && p && (
+                    <div className="mentions">
+                      {Object.keys(references)
+                        .filter((f) =>
+                          f.toLowerCase().includes(mention.toLowerCase()),
+                        )
+                        .slice(0, 20)
+                        .map((f) => (
+                          <button
+                            type="button"
+                            key={f}
+                            onClick={() => {
+                              type(
+                                draft.slice(0, draft.lastIndexOf("@")) +
+                                  "@[" +
+                                  f +
+                                  "] ",
+                              );
+                              input.current?.focus();
+                            }}
+                          >
+                            {f}
+                          </button>
+                        ))}
+                    </div>
+                  )}
+                  <textarea
+                    ref={input}
+                    rows={1}
+                    aria-label="Mensaje"
+                    maxLength={50000}
+                    value={busy === "chat" ? "" : draft}
+                    disabled={busy === "chat"}
+                    placeholder="Escribe tu consulta..."
+                    onChange={(e) => type(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (
+                        e.key === "Enter" &&
+                        !e.shiftKey &&
+                        !e.nativeEvent.isComposing
+                      ) {
+                        e.preventDefault();
+                        send();
+                      }
+                    }}
+                  />
+                  <div className="row">
+                    {!general && (
+                      <button
+                        type="button"
+                        className="box"
+                        aria-label="Añadir conocimiento"
+                        onClick={() => knowledge()}
+                      >
+                        <Plus />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      id="agent"
+                      onClick={() => dialog("Agentes")}
+                    >
+                      <Sparkles />
+                      <span>{agentName}</span>
+                      <ChevronDown />
+                    </button>
+                    <button
+                      type="button"
+                      id="model"
+                      onClick={() =>
+                        dialog(s.configured ? "Modelo" : "Configuración")
+                      }
+                    >
+                      <span>{current || "Gemini"}</span>
+                      <ChevronDown />
+                    </button>
+                    <button
+                      type="button"
+                      className={
+                        cards || reasoning || semantic ? "tool active" : "tool"
+                      }
+                      aria-label="Herramientas"
+                      title="Herramientas y razonamiento"
+                      onClick={() => dialog("Herramientas")}
+                    >
+                      <Wrench />
+                    </button>
+                    <button id="send" aria-label="Enviar" disabled={!!busy}>
+                      <ArrowUp />
+                    </button>
+                  </div>
+                </form>
+              </>
+            )}
             <div id="tasks">
               {quick.map(({ name, prompt, icon: Icon }, i) => (
                 <button
                   key={name}
                   style={general && i === 0 ? { display: "none" } : undefined}
                   onClick={() => {
-                    if (i === 0 && (general || !selected?.create))
-                      assign("architect");
                     type(prompt);
                     input.current?.focus();
                   }}
@@ -683,10 +730,58 @@ function App() {
         </section>
       </main>
       {pane && (
-        <Dialog title={pane} wide={pane === "Conocimiento"} close={close}>
+        <Dialog
+          title={pane}
+          wide={["Metodología", "Seguimiento"].includes(pane)}
+          close={close}
+        >
           {alert}
+          {pane === "Opciones de chat" && managed && (
+            <ChatEdit
+              s={s}
+              active={active}
+              c={managed}
+              post={post}
+              close={close}
+              start={start}
+            />
+          )}
+          {pane === "Metodología" && (
+            <Methods s={s} post={post} close={close} />
+          )}
+          {pane === "Seguimiento" && p && (
+            <Board
+              s={s}
+              p={p}
+              post={post}
+              close={close}
+              start={start}
+              method={() => dialog("Metodología")}
+              files={() => {
+                close();
+                knowledge();
+              }}
+            />
+          )}
           {pane === "Herramientas" && (
             <>
+              {!general && (
+                <>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={semantic}
+                      onChange={(e) => rank(e.target.checked)}
+                    />{" "}
+                    Búsqueda híbrida
+                  </label>
+                  <small>
+                    Envía a Gemini Embedding la consulta y el inicio de hasta 60
+                    archivos automáticos autorizados por turno. El costo
+                    adicional no está en el estimado.
+                  </small>
+                </>
+              )}
               <label>
                 <input
                   type="checkbox"
@@ -790,23 +885,50 @@ function App() {
                 <TriangleAlert className="danger" />
                 Chat general
               </button>
-              {agents.map((a) => (
+              {[
+                "Automático",
+                "SQL",
+                "Power BI",
+                "Documentación",
+                "QA",
+                "Gestión de proyectos",
+                "Arquitecto",
+              ].map((name) => (
                 <button
-                  key={a.id}
+                  key={name}
                   onClick={() => {
-                    if (busy === "chat") return;
-                    if (active && agent !== a.id) start(project, a.id);
+                    if (busy) return;
+                    if (active || general) start(project, "architect");
                     else {
-                      assign(a.id);
-                      if (!active) switchTo("");
+                      assign("architect");
                       close();
                     }
+                    focusProfile(name);
                   }}
                 >
-                  <Badge a={a} />
-                  {a.name}
+                  <Sparkles />
+                  {name === "Automático" ? "Lumen · Automático" : name}
                 </button>
               ))}
+              {agents
+                .filter((a) => a.id !== "architect")
+                .map((a) => (
+                  <button
+                    key={a.id}
+                    onClick={() => {
+                      if (busy === "chat") return;
+                      if (active && agent !== a.id) start(project, a.id);
+                      else {
+                        assign(a.id);
+                        if (!active) switchTo("");
+                        close();
+                      }
+                    }}
+                  >
+                    <Badge a={a} />
+                    {a.name}
+                  </button>
+                ))}
               <button onClick={() => dialog("Gestionar agentes")}>
                 <SlidersHorizontal />
                 Gestionar agentes
@@ -911,11 +1033,30 @@ function App() {
                 value={query}
                 onChange={(e) => search(e.target.value)}
               />
+              <select
+                aria-label="Buscar en"
+                value={scope}
+                onChange={(e) => filterScope(e.target.value)}
+              >
+                <option value="">Todas las cuentas</option>
+                {s.spaces.concat(s.projects).map((x) => (
+                  <option value={x.id} key={x.id}>
+                    {x.name}
+                  </option>
+                ))}
+              </select>
               {list(
-                s.chats.filter((c) =>
-                  c.messages.some((m) =>
-                    m.text.toLowerCase().includes(query.toLowerCase()),
-                  ),
+                s.chats.filter(
+                  (c) =>
+                    (!scope ||
+                      c.project === scope ||
+                      s.projects.some(
+                        (x) => x.id === c.project && x.account === scope,
+                      )) &&
+                    (c.title.toLowerCase().includes(query.toLowerCase()) ||
+                      c.messages.some((m) =>
+                        m.text.toLowerCase().includes(query.toLowerCase()),
+                      )),
                 ),
               )}
             </>

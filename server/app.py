@@ -27,7 +27,7 @@ from sqlalchemy import (
     select,
 )
 
-from . import gemini, pricing, spaces, storage
+from . import gemini, pricing, spaces, storage, work
 from .domain import (
     MEMORY,
     ROOT,
@@ -334,12 +334,50 @@ def change(body: Change, row: Row):
     parent = get(s["agents"], body.agent)["parent"] if body.agent else ROOT
     require(not body.agent or body.action.kind == "agent", "Edición inválida.")
     apply(s, body.project, parent, body.action, body.agent)
+    if body.project and body.action.kind in ("file", "folder", "agent"):
+        work.log(
+            spaces.space(s, body.project),
+            "Actualización · " + (body.action.path or body.action.name),
+            "explorer",
+        )
     return save(row)
 
 
 @app.post("/api/explorer")
 def explorer(body: spaces.Operation, row: Row):
     spaces.operate(row["state"], body)
+    actions = {
+        "copy": "Copia",
+        "rename": "Cambio de nombre",
+        "move": "Traslado",
+        "folder": "Nueva carpeta",
+        "trash": "Papelera",
+        "restore": "Restauración",
+        "update": "Propiedades",
+        "properties": "Permisos",
+    }
+    if body.op in actions:
+        detail = " · ".join(
+            filter(
+                None,
+                [
+                    ", ".join(body.paths),
+                    body.name,
+                    body.to if body.op != "restore" else "",
+                ],
+            )
+        )
+        work.log(
+            spaces.space(row["state"], body.project),
+            actions[body.op] + " · " + detail[:500],
+            "explorer",
+        )
+        if body.op == "move" and body.source and body.source != body.project:
+            work.log(
+                spaces.space(row["state"], body.source),
+                "Traslado · " + detail[:500],
+                "explorer",
+            )
     return save(row)
 
 
@@ -364,6 +402,7 @@ def upload(body: Import, row: Row):
     )
     for f, text in body.files.items():
         put(p, f, text)
+    work.log(p, f"Importación de {len(names)} archivos", "explorer")
     return save(row)
 
 
@@ -434,6 +473,12 @@ def remove(body: Removal, row: Row):
     return save(row)
 
 
+@app.post("/api/work")
+def update_work(body: work.Edit, row: Row):
+    work.edit(row["state"], body)
+    return save(row)
+
+
 class Context(BaseModel):
     project: str = ""
     agent: str
@@ -442,13 +487,15 @@ class Context(BaseModel):
 
 
 class Message(Context):
+    profile: str = "Automático"
+    semantic: bool = False
     finish: bool = False
     reasoning: bool = False
     cards: bool = False
     prompt: str = Field(max_length=50000, min_length=1)
 
 
-def resolve_context(s, body):
+def resolve_context(s, body, pool=None):
     if body.agent == gemini.GENERAL:
         require(not body.project, "El chat general no admite proyectos.")
         a = {"id": gemini.GENERAL, "project": "", "scope": "", "create": False}
@@ -476,6 +523,29 @@ def resolve_context(s, body):
         and c["scope"] == a["scope"],
         "Inicia un chat nuevo para cambiar de ámbito.",
     )
+    require(not c.get("origin"), "Chat trasladado de solo lectura. Inicia uno nuevo.")
+    profile = c.setdefault("profile", getattr(body, "profile", "Automático"))
+    require(profile in work.PROFILES, "Perfil inválido.")
+    if a["id"] == ROOT:
+        a = {
+            **a,
+            "name": "Lumen",
+            "instructions": "Eres Lumen, asistente de trabajo de BI. Responde directamente según las memorias autorizadas. Adapta tu enfoque al perfil "
+            + profile
+            + ". Para diseñar agentes aplica estas pautas: "
+            + a["instructions"].replace("Eres el Arquitecto de Lumen BI.", ""),
+        }
+    if p and p["kind"] == "account" and a["id"] == ROOT:
+        visible = [
+            x["id"]
+            for x in s["projects"]
+            if x["account"] == p["id"] and x["status"] != "Archivado"
+        ]
+        require(
+            set(c.get("visibleProjects", [])).issubset(visible),
+            "Cambió el acceso a proyectos. Inicia otra conversación.",
+        )
+        c["visibleProjects"] = visible
     stamp = spaces.policy_stamp(s, p, a)
     require(
         not c.get("policy") or c["policy"] == stamp,
@@ -485,7 +555,8 @@ def resolve_context(s, body):
     prompt = getattr(body, "prompt", "") or next(
         (m["text"] for m in reversed(c["messages"]) if m["role"] == "user"), ""
     )
-    files = spaces.knowledge(s, p, a, prompt)
+    files = spaces.knowledge(s, p, a, prompt, pool)
+    files.update(work.sources(s, p, a))
     team = (
         [
             i["name"]
@@ -502,8 +573,18 @@ def resolve_context(s, body):
 @app.post("/api/context")
 async def measure(body: Context, row: Row):
     a, p, c, files, team = resolve_context(row["state"], body)
+    if c["messages"] and c["messages"][-1].get("semantic"):
+        pool = {}
+        prompt = next(m["text"] for m in reversed(c["messages"]) if m["role"] == "user")
+        files = spaces.knowledge(row["state"], p, a, prompt, pool)
+        files.update(work.sources(row["state"], p, a))
+        files.update(
+            {k: t for k, t in pool.items() if k in c["messages"][-1]["sources"]}
+        )
     require(c["messages"], "El chat aún no tiene mensajes.")
-    payload = gemini.context(a, spaces.label(row["state"], p), files, c["messages"], team)
+    payload = gemini.context(
+        a, spaces.label(row["state"], p), files, c["messages"], team
+    )
     return {"used": await gemini.count_context(key(row), body.model, payload)}
 
 
@@ -512,7 +593,10 @@ async def chat(body: Message, row: Row):
     token = key(row)
     s = row["state"]
     require(body.prompt.strip(), "Escribe una consulta.")
-    a, p, c, files, team = resolve_context(s, body)
+    pool = {} if body.semantic else None
+    a, p, c, files, team = resolve_context(s, body, pool)
+    if pool:
+        files.update(await work.hybrid(token, body.prompt, pool, gemini.request))
     memory_path = (a["scope"] + "/" if a["scope"] else "") + "MEMORY.md"
     if body.finish:
         require(
@@ -553,7 +637,8 @@ async def chat(body: Message, row: Row):
         "reasoning": body.reasoning,
         "cardTool": used,
         "date": now(),
-        "sources": [f for f in files if f in answer],
+        "sources": list(files),
+        "semantic": bool(pool),
     }
     msg.update(billing)
     msg["cost"] = pricing.estimate(msg, s.get("rates", {}))
@@ -620,6 +705,12 @@ def decision(body: Decision, row: Row):
                 "La carpeta contiene documentos restringidos.",
             )
         apply(s, c["project"], c["agent"], action)
+        if c["project"] and action.kind in ("file", "folder", "move", "agent"):
+            work.log(
+                spaces.space(s, c["project"]),
+                "Propuesta aprobada · " + (action.path or action.name),
+                c["id"],
+            )
     msg["status"] = "approved" if body.approve else "rejected"
     return save(row)
 

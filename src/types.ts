@@ -8,6 +8,9 @@ export type Entry = {
   agents?: string[];
 };
 export type Project = {
+  method?: number;
+  records?: EventItem[];
+  journal?: { date: string; text: string; source: string }[];
   kind: "project" | "account" | "global";
   account?: string;
   color: string;
@@ -35,7 +38,7 @@ export type Agent = {
   model: string;
 };
 export type Proposal = {
-  kind: "file" | "agent" | "project";
+  kind: "file" | "agent" | "project" | "record" | "account" | "folder" | "move";
   name: string;
   path: string;
   scope: string;
@@ -44,6 +47,7 @@ export type Proposal = {
   write: boolean;
 };
 export type Message = {
+  semantic?: boolean;
   role: "user" | "model";
   text: string;
   model?: string;
@@ -67,6 +71,10 @@ export type Message = {
   inputTokens?: number;
 };
 export type Chat = {
+  archived?: boolean;
+  pinned?: boolean;
+  origin?: string;
+  profile?: string;
   id: string;
   project: string;
   agent: string;
@@ -75,6 +83,7 @@ export type Chat = {
   model: string;
 };
 export type State = {
+  methods?: Method[];
   user: string;
   setup: boolean;
   configured: boolean;
@@ -94,3 +103,16 @@ export type Post = (
   body: unknown,
   done?: (s: State) => void,
 ) => Promise<void>;
+export type EventItem = {
+  id: string;
+  date: string;
+  text: string;
+  kind: string;
+  proof: string;
+  owner: string;
+  due: string;
+  done: boolean;
+  step: boolean;
+  source: string;
+};
+export type Method = { date: string; text: string; steps: string[] };

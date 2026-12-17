@@ -74,6 +74,7 @@ async def fake(key, route, body=None, params=None):
             "sql/agents.md",
             "MEMORY.md",
             "PROJECT.md",
+            *(["Metodología v1"] if "Metodología v1" in context["documentos"] else []),
             "personal/MEMORY.md",
             "cuenta/ACCOUNT.md",
             "cuenta/MEMORY.md",
@@ -88,6 +89,13 @@ async def fake(key, route, body=None, params=None):
             "scope": "sql",
             "write": True,
             "create": True,
+        }
+    if prompt == "Anotar acuerdo":
+        assert "Metodología v1" in context["documentos"]
+        reply["proposal"] = {
+            "kind": "record",
+            "name": "Decisión",
+            "content": "Acuerdo registrado",
         }
     if prompt.startswith("guardar"):
         reply["proposal"] = {

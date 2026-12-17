@@ -143,7 +143,7 @@ def visible_files(p, scope):
 
 class Action(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=False)
-    kind: Literal["project", "agent", "file", "account", "folder", "move"]
+    kind: Literal["record", "project", "agent", "file", "account", "folder", "move"]
     account: str = ""
     template: str = ""
     color: str = "#608dfa"
@@ -170,6 +170,15 @@ def apply(s, project, actor, a, edit=""):
             require(spaces.account(p) == a.account, "Cuenta inválida.")
         return spaces.create(s, a, project)
     require(p, "Selecciona una cuenta o proyecto.")
+    if a.kind == "record":
+        from .work import record
+
+        require(
+            parent["write"] and not parent["scope"] and p["kind"] != "global",
+            "Registro no autorizado.",
+        )
+        record(p, a.name, a.content, source="Propuesta de chat")
+        return project
     if a.kind in ("folder", "move", "file"):
         paths = [a.path] + ([a.content] if a.kind == "move" else [])
         if actor != ROOT:
@@ -265,7 +274,11 @@ def fingerprint(s, project, actor):
     from . import spaces
 
     p = spaces.space(s, project) if project else None
+    from .work import sources
+
     context = [agent, p, spaces.space(s, spaces.GLOBAL)]
+    if extra := sources(s, p, agent):
+        context.append(extra)
     if p and p.get("account"):
         context.extend(spaces.space(s, key) for key in [p["account"], *p["shares"]])
     return hashlib.sha256(json.dumps(context, sort_keys=True).encode()).hexdigest()

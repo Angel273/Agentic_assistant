@@ -257,6 +257,7 @@ export function Review({
         {
           {
             agent: "Agente",
+            record: "Registrar en seguimiento",
             file: "Archivo",
             project: "Proyecto",
             account: "Cuenta",

@@ -134,7 +134,7 @@ def create(s, a, context):
     p["account"] = aid
     put(p, "PROJECT.md", "# " + name + "\n\n" + a.content)
     put(p, "MEMORY.md", "# Memoria del proyecto\n")
-    if a.template:
+    if a.template and a.template != "Operativo":
         if a.template in [
             "Business Intelligence",
             "Power BI",
@@ -159,6 +159,26 @@ def create(s, a, context):
             for f in template["folders"]:
                 p["nodes"][f] = node(True)
     ensure(p)
+    from .work import bind
+
+    bind(s, p)
+    if a.template == "Operativo":
+        for folder in [
+            "01 Requerimientos",
+            "02 Aprobaciones",
+            "03 Comunicaciones/Borradores",
+            "03 Comunicaciones/Enviados",
+            "03 Comunicaciones/Recibidos",
+            "04 Desarrollo/SQL",
+            "04 Desarrollo/DAX",
+            "04 Desarrollo/Power Query",
+            "04 Desarrollo/HTML",
+            "05 Validaciones",
+            "06 Entregables",
+            "07 Seguimiento",
+        ]:
+            p["nodes"][folder] = node(True)
+        ensure(p)
     s["projects"].append(p)
     return p["id"]
 
@@ -183,7 +203,7 @@ def can_read(p, f, agent):
     return True
 
 
-def knowledge(s, p, a, prompt):
+def knowledge(s, p, a, prompt, pool=None):
     if a["id"] == "general":
         return {}
     result = {}
@@ -221,6 +241,9 @@ def knowledge(s, p, a, prompt):
             if m == "manual" and not explicit:
                 continue
             if m == "auto" and not explicit:
+                if pool is not None:
+                    pool[key] = t
+                    continue
                 score = len(
                     words & set(re.findall(r"\w{4,}", (f + " " + t).casefold()))
                 )
