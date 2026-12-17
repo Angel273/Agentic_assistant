@@ -34,7 +34,8 @@ import { Meter } from "./meter";
 import { mountWave } from "../wave.js";
 import { Login, Brand, AgentForm, Settings, values } from "./forms";
 import { Dialog, Review, Rich } from "./content";
-import { Library, MEMORY } from "./library";
+import { Explorer } from "./explorer";
+import { ScopeForm, refs } from "./spaces";
 import type { State, Post, Chat, Agent } from "./types";
 import "@fontsource-variable/inter/index.css";
 import "../style.css";
@@ -89,21 +90,27 @@ function App() {
     [chat, open] = useState(""),
     [model, switchTo] = useState("");
   const [editing, edit] = useState<Agent>(),
-    [file, select] = useState(MEMORY),
+    [file, select] = useState(""),
     [query, search] = useState("");
+  const [exploring, explore] = useState(false),
+    [side, split] = useState(false);
   const [draft, type] = useState(""),
     [collapsed, collapse] = useState(narrow),
     [light, theme] = useState(localStorage.theme === "light");
   const input = useRef<HTMLTextAreaElement>(null),
     log = useRef<HTMLDivElement>(null);
   const active = s?.chats?.find((x) => x.id === chat),
-    p = s?.projects?.find((x) => x.id === project);
+    p =
+      s?.projects?.find((x) => x.id === project) ??
+      s?.spaces?.find((x) => x.id === project);
   const selected = s?.agents?.find((x) => x.id === agent) ?? s?.agents?.[0];
   const general = agent === "general";
   const agentName = general ? "Chat general" : selected?.name;
   const current = model || selected?.model || s?.model || "";
   const agents =
-    s?.agents?.filter((a) => !a.project || a.project === project) ?? [];
+    s?.agents?.filter(
+      (a) => !a.project || [project, p?.account, "global"].includes(a.project),
+    ) ?? [];
   function close() {
     show("");
     fail("");
@@ -115,6 +122,8 @@ function App() {
   }
   function start(pid = project, aid = agent, c?: Chat) {
     if (busy === "chat") return;
+    if (!pid || c) explore(false);
+    else if (exploring && pid === project) split(true);
     think(false);
     tool(false);
     choose(pid);
@@ -140,6 +149,7 @@ function App() {
               headers: {
                 "Content-Type": "application/json",
                 "X-Lumen": "1",
+                "X-Delta": "1",
                 "X-Revision": String(s?.rev),
               },
               body: JSON.stringify(body),
@@ -151,6 +161,13 @@ function App() {
         return;
       }
       if (!r.ok) throw Error(data.detail);
+      if (s?.user && data.user)
+        for (const k of ["spaces", "projects", "chats"] as const) {
+          const prior = new Map<string, unknown>(s[k].map((i) => [i.id, i]));
+          data[k] = data[k].map((x: { reuse?: string }) =>
+            x.reuse ? prior.get(x.reuse) : x,
+          );
+        }
       set(data);
       done?.(data);
       if (path === "logout") location.reload();
@@ -199,10 +216,19 @@ function App() {
         {alert}
       </div>
     );
-  function knowledge(path = MEMORY) {
-    select(path);
-    dialog(p ? "Conocimiento" : "Nuevo proyecto");
+  const currentSpace = p ?? s.spaces[1];
+  const references = p ? refs(s, p) : {};
+  function knowledge(path = "") {
+    if (busy === "chat") return;
+    const target = references[path];
+    if (target && target[0] !== p) start(target[0].id, "architect");
+    else if (!p) start(currentSpace.id, "architect");
+    select(target?.[1] || "");
+    explore(true);
+    split(false);
+    collapse(true);
   }
+  const mention = draft.match(/(?:^|\s)@([^@\[\]\n]*)$/)?.[1];
   function send() {
     if (!s?.configured) return dialog("Configuración");
     if (!s.models[current]) return dialog("Modelo");
@@ -265,35 +291,53 @@ function App() {
           </button>
           <button onClick={() => knowledge()}>
             <BookOpen />
-            Conocimiento
+            Explorador
           </button>
         </nav>
         <div id="lists">
           <h2>
-            Proyectos
+            Cuentas
             <button
-              aria-label="Crear proyecto"
-              onClick={() => dialog("Nuevo proyecto")}
+              aria-label="Nueva cuenta"
+              onClick={() => dialog("Nueva cuenta")}
             >
               <Plus />
             </button>
           </h2>
-          {s.projects.map((pr) => (
-            <button
-              key={pr.id}
-              className={pr === p ? "selected" : ""}
-              onClick={() => start(pr.id, "architect")}
-            >
-              <Folder />
-              <span>{pr.name}</span>
-            </button>
-          ))}
-          {!s.projects.length && (
-            <button onClick={() => dialog("Nuevo proyecto")}>
-              <FolderPlus />
-              Nuevo proyecto
-            </button>
-          )}
+          {s.spaces
+            .filter((i) => i.kind === "account")
+            .map((i) => (
+              <details
+                key={i.id}
+                open={p?.account === i.id || p === i || s.spaces.length === 2}
+              >
+                <summary>
+                  <span style={{ color: i.color }}>●</span> {i.name}
+                </summary>
+                <button onClick={() => start(i.id, "architect")}>
+                  <BookOpen />
+                  Memoria de cuenta
+                </button>
+                {s.projects
+                  .filter(
+                    (pr) => pr.account === i.id && pr.status !== "Archivado",
+                  )
+                  .map((pr) => (
+                    <button
+                      key={pr.id}
+                      className={pr === p ? "selected" : ""}
+                      onClick={() => start(pr.id, "architect")}
+                    >
+                      <Folder />
+                      <span>{pr.name}</span>
+                    </button>
+                  ))}
+              </details>
+            ))}
+          <button onClick={() => dialog("Nuevo proyecto")}>
+            <FolderPlus />
+            Nuevo proyecto
+          </button>
           <h2>
             Agentes
             <button
@@ -335,7 +379,46 @@ function App() {
         </footer>
       </aside>
       <div id="shade" onClick={() => collapse(true)} />
-      <main>
+      <div
+        className={
+          "explorerHost " + (exploring ? "open" : "") + (side ? " paired" : "")
+        }
+      >
+        {s.user && (
+          <Explorer
+            s={s}
+            p={currentSpace}
+            initial={file}
+            error={error}
+            menu={(m) => {
+              if (m === "Nuevo agente") edit(undefined);
+              dialog(m);
+            }}
+            go={(id) => {
+              start(id, "architect");
+              select("");
+            }}
+            post={post}
+            side={side}
+            flip={() => split(!side)}
+            exit={() => {
+              explore(false);
+              collapse(narrow());
+            }}
+            ask={(f, t) => {
+              split(true);
+              type(
+                "@[" +
+                  f +
+                  "] " +
+                  (t ? "Sobre esta selección: " + t + "\n" : ""),
+              );
+              setTimeout(() => input.current?.focus());
+            }}
+          />
+        )}
+      </div>
+      <main className={exploring ? (side ? "sideChat" : "out") : ""}>
         <header>
           <button
             id="toggle"
@@ -344,11 +427,46 @@ function App() {
           >
             <PanelLeft />
           </button>
+          {exploring && (
+            <button title="Cerrar chat lateral" onClick={() => split(false)}>
+              ×
+            </button>
+          )}
           <button id="project" onClick={() => dialog("Proyectos")}>
             <Folder />
-            <span>{p?.name || "Sin proyecto"}</span>
+            <span>
+              {p?.account
+                ? s.spaces.find((i) => i.id === p.account)?.name + " / "
+                : ""}
+              {p?.name || "Sin proyecto"}
+            </span>
             <ChevronDown />
           </button>
+          {active && p && selected?.write && (
+            <button
+              title="Finalizar y proponer memoria"
+              aria-label="Finalizar y proponer memoria"
+              onClick={() => {
+                if (
+                  !confirm(
+                    "¿Generar con Gemini una propuesta de memoria para este espacio?",
+                  )
+                )
+                  return;
+                post("chat", {
+                  prompt:
+                    "Finaliza esta conversación. Propón actualizar MEMORY.md preservando su contenido e incorporando decisiones, avances, pendientes y próximos pasos. Distingue hechos confirmados de sugerencias.",
+                  project,
+                  agent,
+                  chat,
+                  model: current,
+                  finish: true,
+                });
+              }}
+            >
+              <BrainCircuit />
+            </button>
+          )}
           {active && (
             <button
               aria-label="Eliminar chat"
@@ -452,6 +570,32 @@ function App() {
                 send();
               }}
             >
+              {mention !== undefined && p && (
+                <div className="mentions">
+                  {Object.keys(references)
+                    .filter((f) =>
+                      f.toLowerCase().includes(mention.toLowerCase()),
+                    )
+                    .slice(0, 20)
+                    .map((f) => (
+                      <button
+                        type="button"
+                        key={f}
+                        onClick={() => {
+                          type(
+                            draft.slice(0, draft.lastIndexOf("@")) +
+                              "@[" +
+                              f +
+                              "] ",
+                          );
+                          input.current?.focus();
+                        }}
+                      >
+                        {f}
+                      </button>
+                    ))}
+                </div>
+              )}
               <textarea
                 ref={input}
                 rows={1}
@@ -580,41 +724,37 @@ function App() {
           {pane === "Configuración" && (
             <Settings s={s} post={post} close={close} />
           )}
-          {pane === "Nuevo proyecto" && (
-            <form
-              onSubmit={(e) =>
-                post(
-                  "change",
-                  { action: { kind: "project", ...values(e) } },
-                  (r) => start(r.projects.at(-1)!.id, "architect"),
-                )
-              }
-            >
-              <label>
-                Nombre
-                <input name="name" required maxLength={80} />
-              </label>
-              <label>
-                Visual HTML de Power BI
-                <input
-                  name="content"
-                  placeholder="Por definir"
-                  maxLength={200}
-                />
-              </label>
-              <button className="primary">Crear proyecto</button>
-            </form>
+          {["Nueva cuenta", "Nuevo proyecto", "Propiedades"].includes(pane) && (
+            <ScopeForm
+              kind={pane}
+              p={p}
+              post={post}
+              s={s}
+              done={(id) => {
+                if (pane === "Propiedades") close();
+                else start(id, "architect");
+              }}
+            />
           )}
           {pane === "Proyectos" && (
             <>
               <button onClick={() => start("", "architect")}>
                 Sin proyecto
               </button>
+              {s.spaces.map((i) => (
+                <button key={i.id} onClick={() => start(i.id, "architect")}>
+                  <BookOpen />
+                  {i.name}
+                </button>
+              ))}
               {s.projects.map((i) => (
                 <div className="row" key={i.id}>
                   <button onClick={() => start(i.id, "architect")}>
                     <Folder />
-                    <span>{i.name}</span>
+                    <span>
+                      {s.spaces.find((a) => a.id === i.account)?.name} /{" "}
+                      {i.name}
+                    </span>
                   </button>
                   <button
                     className="end"
@@ -643,9 +783,6 @@ function App() {
                 Nuevo proyecto
               </button>
             </>
-          )}
-          {pane === "Conocimiento" && p && (
-            <Library p={p} post={post} initial={file} />
           )}
           {pane === "Agentes" && (
             <>
@@ -710,7 +847,13 @@ function App() {
           {p && ["Nuevo agente", "Editar agente"].includes(pane) && (
             <AgentForm
               s={s}
-              p={p}
+              p={
+                editing
+                  ? ([...s.spaces, ...s.projects].find(
+                      (i) => i.id === editing.project,
+                    ) ?? p)
+                  : p
+              }
               a={editing}
               post={post}
               done={(id) => start(project, id)}

@@ -39,11 +39,16 @@ try {
   await fill("key", "fake-token");
   await btn("Conectar Gemini");
   await btn("Guardar");
+  await btn("Nueva cuenta");
+  await fill("name", "Empresa");
+  await p.locator("dialog form .primary").click();
+  await p.locator("#project").filter({ hasText: "Empresa" }).waitFor();
   await btn("Nuevo proyecto");
   await fill("name", "Proyecto");
-  await fill("content", "HTML Content Lite");
+  await fill("content", "Análisis de encuestas");
   await p.locator("dialog form .primary").click();
-  await btn("Conocimiento");
+  await p.locator("#project").filter({ hasText: "Proyecto" }).waitFor();
+  await btn("Explorador");
   await fs.mkdir(tmp + "/sql");
   for (const file of [
     "AGENTS.md",
@@ -53,8 +58,42 @@ try {
   ])
     await fs.writeFile(tmp + "/" + file, file);
   await p.locator("[webkitdirectory]").setInputFiles(tmp);
-  await p.getByText("sql/ventas.md", { exact: true }).first().waitFor();
-  await btn("Cerrar");
+  const entry = (name) =>
+    p.locator(".items .entry").filter({ hasText: name }).first();
+  await entry("privado.md").waitFor();
+  await p.getByTitle("Nueva carpeta", { exact: true }).click();
+  await fill("name", "Reportes");
+  await btn("Guardar");
+  await entry("Reportes").dblclick();
+  await btn("Archivo");
+  await fill("name", "informe.sql");
+  await btn("Guardar");
+  await p.locator(".cm-content").click();
+  await p.keyboard.type("select 1");
+  await p.keyboard.press("Control+s");
+  await p.waitForTimeout(300);
+  await btn("Consultar");
+  await p.locator(".sideChat").waitFor();
+  assert.match(
+    await p.locator("#composer textarea").inputValue(),
+    /informe.sql/,
+  );
+  await p.getByTitle("Cerrar chat lateral").click();
+  await p.locator(".tabsBar button").first().click();
+  await entry("informe.sql").click({ button: "right" });
+  await p.locator(".flyout").getByText("Renombrar").click();
+  await fill("name", "informe2.sql");
+  await btn("Guardar");
+  await entry("informe2.sql").click();
+  p.once("dialog", (d) => d.accept());
+  await p.keyboard.press("Delete");
+  await entry("informe2.sql").waitFor({ state: "hidden" });
+  await btn("Papelera");
+  await p.getByText("informe2.sql · Restaurar").click();
+  await p.getByText("Papelera vacía").waitFor();
+  await p.locator(".crumbs button").nth(1).click();
+  await p.screenshot({ path: "/tmp/explorer.jpg" });
+  await p.getByTitle("Salir del explorador").click();
   async function send(text) {
     await p.locator("#composer textarea").fill(text);
     await btn("Enviar");

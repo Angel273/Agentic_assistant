@@ -27,7 +27,7 @@ from sqlalchemy import (
     select,
 )
 
-from . import gemini, pricing
+from . import gemini, pricing, spaces, storage
 from .domain import (
     MEMORY,
     ROOT,
@@ -41,7 +41,6 @@ from .domain import (
     put,
     require,
     uid,
-    visible_files,
 )
 
 data = Path(os.getenv("LUMEN_DATA", ".data"))
@@ -86,6 +85,7 @@ workspace = Table(
     Column("key", String),
     Column("state", JSON),
 )
+legacy = storage.register(meta)
 meta.create_all(db)
 with db.begin() as conn:
     if conn.scalar(select(workspace.c.id)) is None:
@@ -94,6 +94,15 @@ with db.begin() as conn:
                 id=1, rev=0, user="", session="", expires=0, key="", state=initial()
             )
         )
+    old = conn.execute(select(workspace).with_for_update()).mappings().one()
+    if old["state"].get("schema") != 2:
+        conn.execute(legacy.insert().values(id=1, snapshot=old["state"]))
+        if conn.scalar(select(legacy.c.snapshot)) != old["state"]:
+            raise RuntimeError("Error verificando la copia previa")
+        st = storage.persist(conn, old["state"], {})
+        if storage.load(conn, st) != {**old["state"], "schema": 2}:
+            raise RuntimeError("La migración no coincide con el original")
+        conn.execute(workspace.update().values(state=st, rev=old["rev"] + 1))
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 hasher = PasswordHasher()
 attempts = deque()
@@ -128,9 +137,18 @@ async def protect(req: Request, call_next):
     return response
 
 
-def read():
+def read(req=None):
     with db.connect() as c:
-        return dict(c.execute(select(workspace)).mappings().one())
+        r = dict(c.execute(select(workspace)).mappings().one())
+        if req is not None and not authorized(req, r):
+            return r
+        r["state"] = storage.load(c, r["state"])
+        require(
+            c.scalar(select(workspace.c.rev)) == r["rev"],
+            "Recarga e intenta nuevamente.",
+            409,
+        )
+        return r
 
 
 def save(row, **changes):
@@ -138,14 +156,25 @@ def save(row, **changes):
         result = c.execute(
             workspace.update()
             .where(workspace.c.rev == row["rev"])
-            .values(rev=row["rev"] + 1, state=row["state"], **changes)
+            .values(rev=row["rev"] + 1, **changes)
         )
         require(
             result.rowcount == 1, "Hubo otro cambio. Recarga antes de continuar.", 409
         )
+        prev = storage.load(c, c.scalar(select(workspace.c.state)))
+        state = storage.persist(c, row["state"], storage.rows(prev))
+        c.execute(workspace.update().values(state=state))
     row.update(changes)
     row["rev"] += 1
-    return public(row)
+    data = public(row)
+    if row.get("delta"):
+        for collection in ("projects", "spaces", "chats"):
+            prior = {i["id"]: i for i in prev[collection]}
+            data[collection] = [
+                {"reuse": i["id"]} if prior.get(i["id"]) == i else i
+                for i in data[collection]
+            ]
+    return data
 
 
 def public(row):
@@ -174,7 +203,7 @@ def authorized(req, row):
 
 @app.get("/api/state")
 def state(req: Request):
-    row = read()
+    row = read(req)
     return public(row) if authorized(req, row) else {"setup": not row["user"]}
 
 
@@ -230,7 +259,8 @@ def login(body: Login, res: Response):
 
 
 def auth(request: Request):
-    row = read()
+    row = read(request)
+    row["delta"] = request.headers.get("x-delta") == "1"
     require(authorized(request, row), "Sesión expirada.", 401)
     if request.method != "GET":
         require(
@@ -307,6 +337,12 @@ def change(body: Change, row: Row):
     return save(row)
 
 
+@app.post("/api/explorer")
+def explorer(body: spaces.Operation, row: Row):
+    spaces.operate(row["state"], body)
+    return save(row)
+
+
 class Import(BaseModel):
     project: str
     files: dict[str, str]
@@ -315,7 +351,7 @@ class Import(BaseModel):
 
 @app.post("/api/import")
 def upload(body: Import, row: Row):
-    p = get(row["state"]["projects"], body.project)
+    p = spaces.space(row["state"], body.project)
     names = {f.casefold() for f in body.files}
     require(
         len(names) == len(body.files) and names,
@@ -335,7 +371,11 @@ def upload(body: Import, row: Row):
 def export(project: str, row: Row):
     stream = io.BytesIO()
     with zipfile.ZipFile(stream, "w", zipfile.ZIP_DEFLATED) as z:
-        for f, text in get(row["state"]["projects"], project)["files"].items():
+        p = spaces.space(row["state"], project)
+        for f, n in p["nodes"].items():
+            if n["folder"]:
+                z.writestr(f + "/", "")
+        for f, text in p["files"].items():
             z.writestr(f, text)
     return Response(
         stream.getvalue(),
@@ -354,11 +394,12 @@ class Removal(BaseModel):
 def remove(body: Removal, row: Row):
     s = row["state"]
     if body.collection == "files":
-        p = get(s["projects"], body.id)
+        p = spaces.space(s, body.id)
         require(
             body.path in p["files"] and body.path != MEMORY,
             "La configuración del proyecto es obligatoria.",
         )
+        p["nodes"].pop(body.path, None)
         del p["files"][body.path]
         p["history"].pop(body.path, None)
         paths = folders(p)
@@ -386,6 +427,9 @@ def remove(body: Removal, row: Row):
                 not any(i["project"] == body.id for i in s["agents"] + s["chats"]),
                 "Borra primero los chats y agentes de este proyecto.",
             )
+        if body.collection == "projects":
+            for other in s["projects"]:
+                other["shares"] = [x for x in other["shares"] if x != body.id]
         items.remove(item)
     return save(row)
 
@@ -398,6 +442,7 @@ class Context(BaseModel):
 
 
 class Message(Context):
+    finish: bool = False
     reasoning: bool = False
     cards: bool = False
     prompt: str = Field(max_length=50000, min_length=1)
@@ -409,8 +454,8 @@ def resolve_context(s, body):
         a = {"id": gemini.GENERAL, "project": "", "scope": "", "create": False}
     else:
         a = get(s["agents"], body.agent)
-    p = get(s["projects"], body.project) if body.project else None
-    require(a["id"] == ROOT or body.project == a["project"], "Proyecto no autorizado.")
+    p = spaces.space(s, body.project) if body.project else None
+    require(spaces.allowed(a, p), "Proyecto no autorizado.")
     require(body.model in s["models"], "Selecciona un modelo disponible.")
 
     c = (
@@ -431,7 +476,16 @@ def resolve_context(s, body):
         and c["scope"] == a["scope"],
         "Inicia un chat nuevo para cambiar de ámbito.",
     )
-    files = visible_files(p, a["scope"])
+    stamp = spaces.policy_stamp(s, p, a)
+    require(
+        not c.get("policy") or c["policy"] == stamp,
+        "Los permisos del contexto cambiaron. Abre un chat nuevo para no reenviar información anterior.",
+    )
+    c["policy"] = stamp
+    prompt = getattr(body, "prompt", "") or next(
+        (m["text"] for m in reversed(c["messages"]) if m["role"] == "user"), ""
+    )
+    files = spaces.knowledge(s, p, a, prompt)
     team = (
         [
             i["name"]
@@ -449,7 +503,7 @@ def resolve_context(s, body):
 async def measure(body: Context, row: Row):
     a, p, c, files, team = resolve_context(row["state"], body)
     require(c["messages"], "El chat aún no tiene mensajes.")
-    payload = gemini.context(a, p["name"] if p else "", files, c["messages"], team)
+    payload = gemini.context(a, spaces.label(row["state"], p), files, c["messages"], team)
     return {"used": await gemini.count_context(key(row), body.model, payload)}
 
 
@@ -459,12 +513,22 @@ async def chat(body: Message, row: Row):
     s = row["state"]
     require(body.prompt.strip(), "Escribe una consulta.")
     a, p, c, files, team = resolve_context(s, body)
+    memory_path = (a["scope"] + "/" if a["scope"] else "") + "MEMORY.md"
+    if body.finish:
+        require(
+            p
+            and a.get("write")
+            and body.chat
+            and spaces.can_read(p, memory_path, a["id"]),
+            "Memoria no autorizada.",
+        )
+        body.prompt = "Resume las decisiones confirmadas, el progreso, pendientes y próximos pasos de este chat como una nota breve en Markdown. No incluyas secretos, propuestas rechazadas ni datos de otras cuentas. Devuelve solo la nota en answer, sin proposal."
     answer, proposal, inputs, total, used, billing = await gemini.generate(
         token,
         body.model,
         s["models"][body.model],
         a,
-        p["name"] if p else "",
+        spaces.label(s, p),
         files,
         c["messages"],
         body.prompt,
@@ -472,6 +536,14 @@ async def chat(body: Message, row: Row):
         body.reasoning,
         body.cards,
     )
+    if body.finish:
+        before = p["files"].get(memory_path, "# Memoria")
+        proposal = Action(
+            kind="file",
+            path=memory_path,
+            content=before + "\n\n## " + now()[:10] + "\n" + answer + "\n",
+        )
+        body.prompt = "Finalizar y proponer memoria"
     msg = {
         "role": "model",
         "text": answer,
@@ -522,7 +594,32 @@ def decision(body: Decision, row: Row):
             "La documentación o el agente cambiaron. Solicita una propuesta actualizada.",
             409,
         )
-        apply(s, c["project"], c["agent"], Action.model_validate(msg["proposal"]))
+        action = Action.model_validate(msg["proposal"])
+        if action.kind == "project":
+            require(
+                c["project"] and spaces.account(spaces.space(s, c["project"])),
+                "Elige una cuenta antes de crear el proyecto.",
+            )
+        if action.kind in ("file", "move", "folder"):
+            p = spaces.space(s, c["project"])
+            require(
+                spaces.can_read(p, action.path, c["agent"])
+                and (
+                    action.kind != "move"
+                    or spaces.can_read(p, action.content, c["agent"])
+                ),
+                "Ruta restringida.",
+            )
+        if action.kind == "move":
+            require(
+                all(
+                    spaces.can_read(p, k, c["agent"])
+                    for k in p["nodes"]
+                    if k == action.path or k.startswith(action.path + "/")
+                ),
+                "La carpeta contiene documentos restringidos.",
+            )
+        apply(s, c["project"], c["agent"], action)
     msg["status"] = "approved" if body.approve else "rejected"
     return save(row)
 

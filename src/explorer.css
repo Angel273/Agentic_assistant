@@ -1,0 +1,376 @@
+.explorerHost,
+main.out {
+  display: none;
+}
+.explorerHost.open {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+.explorer {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--soft);
+  font-size: 13px;
+}
+.explorer .tools,
+.tabsBar,
+.crumbs,
+.crumbs > div,
+.spaceInfo,
+.entry > div,
+.info {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.explorer button,
+.explorer a {
+  padding: 7px 9px;
+  border-radius: 7px;
+  color: var(--soft);
+  font: inherit;
+  gap: 7px;
+}
+.explorer button.primary,
+.explorer button.primary:hover {
+  color: white;
+}
+.explorer .lucide {
+  width: 16px;
+  height: 16px;
+}
+.explorer .location {
+  background: var(--side);
+  padding: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.crumbs {
+  min-width: 0;
+  flex: 1;
+  overflow: auto;
+  border-radius: 9px;
+  background: var(--bg);
+  padding: 3px 6px;
+  border: 1px solid var(--line);
+}
+.crumbs button,
+.tabsBar button {
+  flex: none;
+  white-space: nowrap;
+}
+.explorer * {
+  scrollbar-width: thin;
+}
+.work {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.directories {
+  width: 225px;
+  min-width: 150px;
+  max-width: 42%;
+  resize: horizontal;
+  background: var(--side);
+  overflow: auto;
+  border-right: 1px solid var(--line);
+  padding: 12px 9px;
+}
+.directories button {
+  width: 100%;
+  text-align: left;
+  overflow: hidden;
+}
+.directories i {
+  display: flex;
+}
+.directories i svg {
+  width: 13px !important;
+}
+.explorer button.selected {
+  background: #437bfa24;
+  color: var(--text);
+}
+.browser,
+.desk {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  min-height: 0;
+}
+.tabsBar {
+  overflow: auto;
+  padding: 10px 14px 0;
+  flex: none;
+  border-bottom: 1px solid var(--line);
+}
+.tabsBar button {
+  border-radius: 8px 8px 0 0;
+  padding: 10px 14px;
+}
+.tabsBar button.selected {
+  box-shadow: inset 0 -2px #528cff;
+}
+.bar,
+.desk > .tools {
+  flex-wrap: wrap;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.lookup {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  background: var(--side);
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.explorer .lookup input {
+  background: none;
+  border: 0;
+  padding: 7px;
+  width: 155px;
+  margin: 0;
+  font-size: 12px;
+}
+.spaceInfo {
+  padding: 14px 20px;
+  gap: 12px;
+}
+.spaceInfo b {
+  font-size: 16px;
+  color: var(--text);
+}
+.spaceInfo small {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.spaceInfo button {
+  margin-left: auto;
+  color: #74a7ff;
+}
+.items {
+  overflow: auto;
+  flex: 1;
+  padding: 6px 12px;
+}
+.explorer .entry {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 17% 16% 22%;
+  padding: 11px 12px;
+  text-align: left;
+  align-items: center;
+  gap: 0;
+}
+.entry > span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.entry > div {
+  gap: 10px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.explorer .headings {
+  padding: 0 24px;
+  border-block: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+.headings button {
+  padding-left: 0;
+}
+.gold {
+  color: #edbc66;
+}
+.sky,
+.projectEntry svg {
+  color: #79aaff;
+}
+.mint {
+  color: #58cfae;
+}
+.items > small {
+  padding: 20px 10px;
+}
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  align-content: start;
+  gap: 5px;
+}
+.tiles .entry {
+  display: block;
+  padding: 20px 6px;
+}
+.tiles .entry > div {
+  flex-direction: column;
+  text-align: center;
+}
+.tiles .entry span {
+  max-width: 100%;
+}
+.tiles .entry > span {
+  display: none;
+}
+.tiles .entry svg:first-child {
+  width: 38px;
+  height: 38px;
+}
+.info {
+  border-top: 1px solid var(--line);
+  padding: 6px 16px;
+  min-height: 40px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.flyout,
+.mentions {
+  position: fixed;
+  background: var(--panel);
+  z-index: 8;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 6px;
+  box-shadow: 0 12px 40px #0004;
+  width: 210px;
+  max-height: 80vh;
+  overflow: auto;
+}
+.flyout button,
+.mentions button {
+  width: 100%;
+}
+#composer {
+  position: relative;
+}
+.mentions {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  width: min(420px, 100%);
+  max-height: 230px;
+}
+.desk select {
+  width: auto;
+  font-size: 12px;
+}
+.panels {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.panels > div {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+}
+.cm-editor {
+  font-size: 14px;
+  line-height: 1.65;
+}
+.cm-editor span {
+  white-space: inherit;
+  overflow: visible;
+}
+.reading {
+  padding: 20px;
+}
+.reading iframe {
+  height: 100%;
+}
+.desk > small {
+  padding: 8px 16px;
+}
+#lists details summary {
+  padding: 9px 10px;
+  cursor: pointer;
+  font-size: 13px;
+}
+#lists details button {
+  width: 100%;
+  padding-left: 24px;
+}
+main.sideChat {
+  flex: none;
+  width: clamp(345px, 34vw, 560px);
+  border-left: 1px solid var(--line);
+}
+.sideChat header {
+  padding: 0 8px;
+}
+.sideChat section {
+  padding: 10px;
+}
+.sideChat #hero {
+  padding-top: 0;
+}
+.sideChat canvas,
+.sideChat #tasks {
+  display: none;
+}
+.sideChat h1 {
+  font-size: 24px;
+}
+.sideChat #composer .row {
+  gap: 4px;
+}
+.sideChat #agent,
+.sideChat #model {
+  padding: 6px;
+  font-size: 12px;
+  gap: 3px;
+}
+.sideChat #agent svg:first-child {
+  display: none;
+}
+.sideChat #model {
+  max-width: 30%;
+}
+.sideChat .contextRow {
+  flex-wrap: wrap;
+}
+.sideChat #toggle {
+  display: none;
+}
+@media (max-width: 980px) {
+  .directories {
+    position: absolute;
+    z-index: 4;
+    max-width: 90%;
+    height: calc(100dvh - 70px);
+    box-shadow: 10px 0 25px #0004;
+  }
+  main.sideChat {
+    position: fixed;
+    inset: 0 0 0 auto;
+    width: min(100%, 460px);
+    background: var(--bg);
+    z-index: 6;
+  }
+  .explorer .entry {
+    grid-template-columns: minmax(0, 1fr) 25%;
+  }
+  .entry > :nth-child(n + 3) {
+    display: none;
+  }
+  .explorer .location {
+    padding: 6px;
+    gap: 0;
+  }
+  .explorer .location > button {
+    padding: 7px;
+  }
+  .panels {
+    flex-direction: column;
+  }
+}

@@ -71,7 +71,11 @@ def path(value, folder=False):
             and len(part.encode()) <= 240,
             "Ruta inválida.",
         )
-    require(folder or value.lower().endswith(".md"), "Solo se admiten archivos .md.")
+    require(
+        folder
+        or value.lower().endswith((".md", ".sql", ".dax", ".html", ".css", ".json")),
+        "Formato no admitido.",
+    )
     return value
 
 
@@ -98,26 +102,24 @@ def put(p, name, text):
         )
         del p["history"][name][10:]
     files[name] = text
+    if name in p.get("nodes", {}):
+        p["nodes"][name]["modified"] = now()
     require(
         len(files) <= 500 and sum(len(t.encode()) for t in files.values()) <= 4_000_000,
         "Límite del proyecto: 500 archivos o 4 MB.",
     )
 
 
-def config(visual):
-    return (
-        "# Configuración del proyecto\n\n## Visual HTML de Power BI\n"
-        + (visual.strip() or "Por definir")
-        + "\n"
-    )
-
-
 def folders(p):
-    return {""} | {
-        "/".join(f.split("/")[:i])
-        for f in p["files"]
-        for i in range(1, len(f.split("/")))
-    }
+    return (
+        {""}
+        | {k for k, v in p.get("nodes", {}).items() if v["folder"]}
+        | {
+            "/".join(f.split("/")[:i])
+            for f in p["files"]
+            for i in range(1, len(f.split("/")))
+        }
+    )
 
 
 def inside(scope, target):
@@ -141,7 +143,10 @@ def visible_files(p, scope):
 
 class Action(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=False)
-    kind: Literal["project", "agent", "file"]
+    kind: Literal["project", "agent", "file", "account", "folder", "move"]
+    account: str = ""
+    template: str = ""
+    color: str = "#608dfa"
     name: str = Field("", max_length=80)
     content: str = Field("", max_length=512000)
     path: str = ""
@@ -152,26 +157,40 @@ class Action(BaseModel):
 
 
 def apply(s, project, actor, a, edit=""):
+    from . import spaces
+
+    spaces.migrate(s)
     parent = get(s["agents"], actor)
-    require(
-        actor == ROOT or parent["project"] == project,
-        "El agente pertenece a otro proyecto.",
-    )
+    p = spaces.space(s, project) if project else None
+    require(spaces.allowed(parent, p), "Proyecto no autorizado.")
     name = a.name.strip()
-    if a.kind == "project":
+    if a.kind in ("project", "account"):
+        require(actor == ROOT, "Solo el Arquitecto puede crear cuentas y proyectos.")
+        if p and a.account:
+            require(spaces.account(p) == a.account, "Cuenta inválida.")
+        return spaces.create(s, a, project)
+    require(p, "Selecciona una cuenta o proyecto.")
+    if a.kind in ("folder", "move", "file"):
+        paths = [a.path] + ([a.content] if a.kind == "move" else [])
+        if actor != ROOT:
+            require(
+                all(spaces.can_read(p, f, actor) for f in paths), "Ruta restringida."
+            )
         require(
-            actor == ROOT and name,
-            "Solo el Arquitecto inicial puede proponer proyectos con nombre.",
+            parent["write"] and all(inside(parent["scope"], f) for f in paths),
+            "Escritura fuera del ámbito.",
         )
-        require(
-            all(p["name"].casefold() != name.casefold() for p in s["projects"]),
-            "Ese proyecto ya existe.",
-        )
-        p = {"id": uid(), "name": name, "files": {}, "history": {}}
-        put(p, MEMORY, config(a.content))
-        s["projects"].append(p)
-        return p["id"]
-    p = get(s["projects"], project)
+        if a.kind != "file":
+            spaces.operate(
+                s,
+                spaces.Operation(
+                    project=project,
+                    op="folder" if a.kind == "folder" else "rename",
+                    to=a.path if a.kind == "folder" else a.content,
+                    paths=[a.path],
+                ),
+            )
+            return project
     if a.kind == "file":
         require(
             parent["write"] and inside(parent["scope"], document(p, a.path)),
@@ -184,7 +203,9 @@ def apply(s, project, actor, a, edit=""):
         "Escribe nombre e instrucciones (máximo 16 000 caracteres).",
     )
     require(
-        a.scope in folders(p) and inside(parent["scope"], a.scope),
+        (not a.scope or p["kind"] == "project")
+        and a.scope in folders(p)
+        and inside(parent["scope"], a.scope),
         "Carpeta fuera del ámbito autorizado.",
     )
     require(
@@ -241,6 +262,10 @@ def apply(s, project, actor, a, edit=""):
 
 def fingerprint(s, project, actor):
     agent = get(s["agents"], actor)
-    p = get(s["projects"], project) if project else None
-    context = [agent, visible_files(p, agent["scope"])]
+    from . import spaces
+
+    p = spaces.space(s, project) if project else None
+    context = [agent, p, spaces.space(s, spaces.GLOBAL)]
+    if p and p.get("account"):
+        context.extend(spaces.space(s, key) for key in [p["account"], *p["shares"]])
     return hashlib.sha256(json.dumps(context, sort_keys=True).encode()).hexdigest()

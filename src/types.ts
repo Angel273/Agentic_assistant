@@ -1,5 +1,22 @@
 export type Version = { date: string; text: string };
+export type Entry = {
+  id: string;
+  folder: boolean;
+  modified: string;
+  star: boolean;
+  mode: string;
+  agents?: string[];
+};
 export type Project = {
+  kind: "project" | "account" | "global";
+  account?: string;
+  color: string;
+  description: string;
+  status: string;
+  created: string;
+  shares: string[];
+  nodes: Record<string, Entry>;
+  trash: { id: string; name: string; date: string }[];
   id: string;
   name: string;
   files: Record<string, string>;
@@ -66,6 +83,8 @@ export type State = {
   model: string;
   agents: Agent[];
   projects: Project[];
+  spaces: Project[];
+  templates: { id: string; name: string; account: string }[];
   chats: Chat[];
   usage: Record<string, { input: number; output: number; calls: number }>;
   rates?: Record<string, [number, number]>;

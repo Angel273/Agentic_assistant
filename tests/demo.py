@@ -72,7 +72,11 @@ async def fake(key, route, body=None, params=None):
             "AGENTS.md",
             "sql/ventas.md",
             "sql/agents.md",
-            "memoria/configuracion.md",
+            "MEMORY.md",
+            "PROJECT.md",
+            "personal/MEMORY.md",
+            "cuenta/ACCOUNT.md",
+            "cuenta/MEMORY.md",
         }
     if prompt.startswith("genera una consulta"):
         reply["answer"] = "SELECT nombre, SUM(monto) FROM ventas GROUP BY nombre;"

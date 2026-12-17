@@ -47,7 +47,7 @@ export function Dialog({
   );
 }
 
-function Preview({ code }: { code: string }) {
+export function Preview({ code }: { code: string }) {
   const html = DOMPurify.sanitize(code, {
     FORCE_BODY: true,
     USE_PROFILES: { html: true, svg: true },
@@ -254,14 +254,24 @@ export function Review({
   return (
     <div className="review">
       <small>
-        {{ agent: "Agente", file: "Markdown", project: "Proyecto" }[a.kind]} ·{" "}
+        {
+          {
+            agent: "Agente",
+            file: "Archivo",
+            project: "Proyecto",
+            account: "Cuenta",
+            folder: "Carpeta",
+            move: "Mover o renombrar",
+          }[a.kind]
+        }{" "}
+        ·{" "}
         {
           { pending: "Pendiente", approved: "Aprobado", rejected: "Rechazado" }[
             m.status!
           ]
         }
       </small>
-      <b>{a.kind === "file" ? a.path : a.name}</b>
+      <b>{a.path || a.name}</b>
       {a.kind === "agent" && (
         <p>
           Carpeta /{a.scope} ·{" "}

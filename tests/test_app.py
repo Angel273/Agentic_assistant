@@ -83,6 +83,19 @@ def test_auth_and_approval(monkeypatch):
         assert z.read("sql/ventas.md").decode() == "Actualización"
         assert z.read("privado.md") == b"secret"
 
+    root = dict(chat, agent="architect", prompt="análisis")
+    start = post("chat", **root)
+    cid = start["chats"][0]["id"]
+    before = start["projects"][0]["files"]["MEMORY.md"]
+    pending = post("chat", chat=cid, finish=True, **root)
+    assert pending["projects"][0]["files"]["MEMORY.md"] == before
+    note = pending["chats"][0]["messages"][-1]
+    assert note["proposal"]["path"] == "MEMORY.md"
+    saved = post("decision", chat=cid, index=3, approve=True)
+    assert saved["projects"][0]["files"]["MEMORY.md"].startswith(before + "\n")
+    assert saved["spaces"] == start["spaces"]
+    post("remove", collection="chats", id=cid)
+
     general = {"agent": "general", "model": "gemini-flash"}
     post("chat", 400, **general, project=pid, prompt="crear oculto")
     post("chat", 400, **general, chat=args["chat"], prompt="crear oculto")

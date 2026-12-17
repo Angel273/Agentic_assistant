@@ -213,12 +213,14 @@ export function AgentForm({
     for (let i = 1; i < parts.length; i++)
       folders.add(parts.slice(0, i).join("/"));
   }
+  for (const [f, n] of Object.entries(p.nodes)) if (n.folder) folders.add(f);
+  const [target, scopeTo] = useState(a?.project || p.id);
   function submit(e: FormEvent<HTMLFormElement>) {
     const d = values(e);
     post(
       "change",
       {
-        project: p.id,
+        project: target,
         agent: a?.id,
         action: { ...d, kind: "agent", create: !!d.create, write: !!d.write },
       },
@@ -227,6 +229,25 @@ export function AgentForm({
   }
   return (
     <form onSubmit={submit}>
+      <label>
+        Alcance
+        <select
+          value={target}
+          disabled={!!a}
+          onChange={(e) => scopeTo(e.target.value)}
+        >
+          {[...s.spaces, ...s.projects]
+            .filter((i) => [p.id, p.account, "global"].includes(i.id))
+            .map((i) => (
+              <option key={i.id} value={i.id}>
+                {i.kind === "global"
+                  ? "Global"
+                  : (i.kind === "account" ? "Cuenta · " : "Proyecto · ") +
+                    i.name}
+              </option>
+            ))}
+        </select>
+      </label>
       <small>
         {p.name} / {parent.name}
       </small>
@@ -244,24 +265,26 @@ export function AgentForm({
           defaultValue={a?.instructions}
         />
       </label>
-      <label>
-        Carpeta de conocimiento
-        <select name="scope" defaultValue={a?.scope}>
-          {[...folders]
-            .sort()
-            .filter(
-              (f) =>
-                !parent.scope ||
-                f === parent.scope ||
-                f.startsWith(parent.scope + "/"),
-            )
-            .map((f) => (
-              <option key={f} value={f}>
-                {f || "Todo el proyecto"}
-              </option>
-            ))}
-        </select>
-      </label>
+      {target === p.id && p.kind === "project" && (
+        <label>
+          Carpeta de conocimiento
+          <select name="scope" defaultValue={a?.scope}>
+            {[...folders]
+              .sort()
+              .filter(
+                (f) =>
+                  !parent.scope ||
+                  f === parent.scope ||
+                  f.startsWith(parent.scope + "/"),
+              )
+              .map((f) => (
+                <option key={f} value={f}>
+                  {f || "Todo el proyecto"}
+                </option>
+              ))}
+          </select>
+        </label>
+      )}
       <small>
         Incluye la configuración del proyecto y los AGENTS.md superiores.
       </small>
@@ -287,7 +310,7 @@ export function AgentForm({
             name="write"
             defaultChecked={a?.write ?? true}
           />{" "}
-          Proponer cambios en Markdown
+          Proponer cambios en archivos
         </label>
       )}
       <button className="primary">Guardar agente</button>
